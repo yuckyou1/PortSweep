@@ -150,9 +150,11 @@ def collect(
     port: int | None = None,
     probe: bool = False,
     observe_activity: bool = False,
-    details: bool = True,
+    details: bool | None = None,
 ) -> Inventory:
     """Enumerate once and resolve each selected PID once per invocation."""
+    if details is None:
+        details = not observe_activity
     observed = time.time()
     try:
         sockets = psutil.net_connections(kind="inet")
@@ -223,7 +225,7 @@ def collect(
         if pid not in owners:
             owners[pid] = (
                 read_owner(pid, observed, details=False)
-                if observe_activity or not details
+                if not details
                 else read_owner(pid, observed)
             )
         endpoints[key] = Endpoint(
