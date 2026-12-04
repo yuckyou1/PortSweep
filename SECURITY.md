@@ -14,6 +14,10 @@ Reports redact local addresses, PIDs, process names, and process creation timest
 
 PortSweep reads native process name and executable metadata without psutil's command-line fallback. Unavailable native fields stay unavailable.
 
+Opt-in project attribution checks an identity-verified working directory and marker file types on a bounded local path. It excludes marker contents. Project names and paths stay out of default JSON, existing reports, and history. Terminal paths require `--show-paths`.
+
+Optional Docker context uses an approved local endpoint and a limited container listing. The daemon-facing subprocess uses isolated configuration and bounded output. PortSweep excludes container environment variables, argument strings, secret values, and registry credentials. Docker metadata stays out of existing reports and history. Shared backend protection remains independent of mapping availability.
+
 Grouped scan is read-only. It uses verified PID and creation time for its groups, with separate entries for unresolved owners. Process name, RSS, and development filters require verified process evidence. A numeric PID returned by the OS can still match the display filter when identity verification fails. The resulting view provides no authorization for process management.
 
 Process termination is isolated to `kill` and interactive `cleanup`. A current local endpoint, an unambiguous selected owner, and a stable process handle are required. Checks cover PortSweep itself, its ancestors, OS protection and ownership, service ownership, and known shared infrastructure. These checks cannot establish application dependencies or guarantee service classification. Windows termination may cause immediate data loss. The action is abandoned if revalidation changes the authorized identity or footprint. A post-action socket snapshot confirms only what is visible at that time.

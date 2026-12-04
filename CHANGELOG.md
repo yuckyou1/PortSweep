@@ -2,6 +2,10 @@
 
 ## 0.2.0.dev0 — development
 
+- Group listeners by bounded, identity-checked working-directory evidence. Add redacted JSON and opt-in project context to inspection.
+- Add optional, local-only Docker mappings to viewing and conflict workflows. Keep Docker-reported mappings separate from verified host socket ownership.
+- Extend shared-infrastructure protection to Docker helper names and recognized installation paths, independent of Docker availability.
+
 - Add passive multi-port `check` with address-aware assessments, stable exit codes, and redacted JSON.
 - Add guided `free` with read-only inspection, bounded candidate ports, and the existing pinned preview and authorization workflow.
 - Add compact and process-grouped scan views with PID and creation-time identity, bounded endpoint previews, service hints, and deduplicated RSS totals.

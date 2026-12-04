@@ -1,6 +1,6 @@
 # v0.2.0 backlog
 
-Phases A and B on `develop/v0.2.0` add grouped inventory, passive port preflight, and guided resolution. Phase C can add opt-in project and local Docker attribution that records provenance and leaves unknown associations explicit. Docker metadata must stay separate from verified host socket ownership. Network-state snapshots and the dashboard follow after attribution is verified.
+Phases A through C on `develop/v0.2.0` add grouped inventory, passive port preflight, guided resolution, and opt-in project and Docker context. Phase D will add privacy-conscious snapshots and diffs before dashboard work.
 
 [Phase A implementation, measurements, and validation](phase-a.md) · [Phase B implementation, measurements, and validation](phase-b.md)
 

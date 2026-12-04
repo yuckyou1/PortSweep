@@ -12,7 +12,7 @@
 
 When a dev server says “address already in use,” PortSweep shows what is listening, where it is bound, and which process owns it. Record sampled activity locally, then review the evidence and preview the impact before authorizing cleanup. PortSweep reads local OS tables without network probes.
 
-> This branch contains v0.2.0 development work. The installation commands below fetch the stable v0.1.0 release. [Install from source](#install-from-source) to try grouped scans, `check`, and `free`.
+> This branch contains v0.2.0 development work. The installation commands below fetch the stable v0.1.0 release. [Install from source](#install-from-source) to try grouped scans, conflict checks, project attribution, and local Docker mappings.
 
 ## Install
 
@@ -66,6 +66,17 @@ portsweep free 3000 --suggest
 ```
 
 `check` uses passive local observations. An unobserved bind can still fail at startup. `free` shows the selected process’s impact and requires an interactive `yes` before termination. Candidate ports stay unreserved. [Developer workflows](examples/port-conflicts.md) · [Exit codes and JSON](docs/cli.md#port-preflight)
+
+### Identify a project or Docker mapping
+
+```console
+portsweep projects --compact --process node
+portsweep inspect 3000/tcp --project
+portsweep docker --port 5432
+portsweep check 5432 --docker
+```
+
+Project hints come from working-directory markers. Docker mappings come from a verified local Docker transport. Both provide context alongside host socket ownership. [Project and Docker workflows](examples/project-and-docker.md)
 
 ## Observe, review, and export
 

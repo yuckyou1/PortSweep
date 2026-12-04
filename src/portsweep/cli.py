@@ -227,12 +227,18 @@ def _parser() -> argparse.ArgumentParser:
     )
     check.add_argument("--json", action="store_true", help="write versioned JSON")
     check.add_argument(
+        "--docker", action="store_true", help="show local Docker mappings separately"
+    )
+    check.add_argument(
         "--include-local-identifiers",
         action="store_true",
         help="include observed address, PID and verified name in JSON",
     )
     free = commands.add_parser(
         "free", help="inspect a conflict and preview its resolution"
+    )
+    free.add_argument(
+        "--docker", action="store_true", help="show or exclude local Docker mappings"
     )
     free.add_argument("port", type=_watch_port, metavar="PORT")
     free.add_argument(
@@ -263,6 +269,52 @@ def _parser() -> argparse.ArgumentParser:
         command.set_defaults(protocol="tcp")
     inspect = commands.add_parser(
         "inspect", help="show all visible owners and details for a port"
+    )
+    inspect.add_argument(
+        "--project",
+        action="store_true",
+        help="show inferred working-directory evidence",
+    )
+    inspect.add_argument(
+        "--show-paths", action="store_true", help="show project roots with --project"
+    )
+    inspect.add_argument(
+        "--docker", action="store_true", help="show local Docker mappings separately"
+    )
+    projects = commands.add_parser(
+        "projects", help="group visible listeners by inferred project"
+    )
+    projects.add_argument(
+        "--compact", action="store_true", help="shorten per-process evidence"
+    )
+    projects.add_argument(
+        "--path", type=Path, help="confine attribution to this local directory"
+    )
+    projects.add_argument("--process", type=_process_term, metavar="NAME")
+    projects.add_argument("--port", type=_watch_port)
+    projects.add_argument("--sort", choices=("name", "memory"), default="name")
+    projects.add_argument(
+        "--json", action="store_true", help="write redacted versioned JSON"
+    )
+    projects.add_argument(
+        "--show-paths",
+        action="store_true",
+        help="show inferred roots in terminal output",
+    )
+    docker = commands.add_parser(
+        "docker", help="show read-only published mappings from local Docker"
+    )
+    docker.add_argument(
+        "--compact", action="store_true", help="show a denser container list"
+    )
+    docker.add_argument(
+        "--port", type=_watch_port, help="filter by published host port"
+    )
+    docker.add_argument(
+        "--project", type=_process_term, help="filter by exact Compose project name"
+    )
+    docker.add_argument(
+        "--json", action="store_true", help="write redacted versioned JSON"
     )
     doctor = commands.add_parser(
         "doctor", help="check platform capabilities and limitations"
@@ -356,6 +408,8 @@ def _parser() -> argparse.ArgumentParser:
         check,
         free,
         inspect,
+        projects,
+        docker,
         doctor,
         watch,
         history,
@@ -446,6 +500,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "scan" and args.sort == "endpoints" and args.group != "process":
         parser.error("scan --sort endpoints requires --group process")
+    if args.command == "projects" and args.json and args.show_paths:
+        parser.error("projects --show-paths is available with terminal output only")
+    if args.command == "inspect" and args.show_paths and not args.project:
+        parser.error("inspect --show-paths requires --project")
     if args.command == "check":
         from portsweep.conflicts import MAX_PORTS
 
@@ -479,6 +537,14 @@ def main(argv: list[str] | None = None) -> int:
         return output
 
     stdout = console()
+    if args.command == "projects":
+        from portsweep import project_cli
+
+        return project_cli.run(stdout, console(stderr=True), args)
+    if args.command == "docker":
+        from portsweep import docker_cli
+
+        return docker_cli.run(stdout, args)
     if args.command == "check" or (args.command == "free" and args.suggest):
         from portsweep import conflict_cli
 
@@ -549,6 +615,12 @@ def main(argv: list[str] | None = None) -> int:
         console(stderr=True).print(
             "Socket inventory unavailable. Run portsweep doctor for details."
         )
+        if args.command == "inspect" and args.docker:
+            from portsweep import docker_cli
+
+            docker_cli.render(
+                stdout, docker_cli.capture().for_ports({port}, protocol), inventory
+            )
         return 1
 
     if args.command == "scan":
@@ -575,4 +647,14 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         output.inspect(stdout, port, protocol, inventory)
+        if args.project:
+            from portsweep import project_cli
+
+            project_cli.inspect_context(stdout, inventory, show_paths=args.show_paths)
+        if args.docker:
+            from portsweep import docker_cli
+
+            docker_cli.render(
+                stdout, docker_cli.capture().for_ports({port}, protocol), inventory
+            )
     return 0

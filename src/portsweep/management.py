@@ -10,7 +10,7 @@ from pathlib import PureWindowsPath
 import psutil
 
 from portsweep.inventory import Endpoint, Inventory, ProcessInfo, collect
-from portsweep.services import identify_service
+from portsweep.services import identify_service, is_docker_infrastructure
 
 PROTECTED_NAMES = frozenset(
     """
@@ -207,9 +207,13 @@ def _check_local_protections(plan):
         PureWindowsPath(value).name.casefold().removesuffix(".exe")
         for value in (target.name, target.executable)
     }
-    if names & PROTECTED_NAMES or any(
-        hint is not None and hint.label in PROTECTED_HINTS
-        for hint in map(identify_service, plan.affected)
+    if (
+        names & PROTECTED_NAMES
+        or is_docker_infrastructure(target.name, target.executable)
+        or any(
+            hint is not None and hint.label in PROTECTED_HINTS
+            for hint in map(identify_service, plan.affected)
+        )
     ):
         raise ActionError(
             "The process is recognized as a protected or shared infrastructure program."

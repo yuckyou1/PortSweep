@@ -169,7 +169,12 @@ class PortView:
         return Assessment(port, status, ())
 
     def candidates(
-        self, port: int, bounds: tuple[int, int] | None = None, count: int = 3
+        self,
+        port: int,
+        bounds: tuple[int, int] | None = None,
+        count: int = 3,
+        *,
+        excluded: frozenset[int] = frozenset(),
     ) -> list[int]:
         if not 1 <= count <= MAX_CANDIDATES:
             raise ValueError("invalid candidate count")
@@ -185,7 +190,11 @@ class PortView:
         result = []
         if self.inventory.usable:
             for candidate in range(start, end + 1):
-                if candidate != port and candidate not in self.matches:
+                if (
+                    candidate != port
+                    and candidate not in self.matches
+                    and candidate not in excluded
+                ):
                     result.append(candidate)
                     if len(result) == count:
                         break

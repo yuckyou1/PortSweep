@@ -76,6 +76,8 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
             "check",
             "free",
             "inspect",
+            "projects",
+            "docker",
             "doctor",
             "watch",
             "history",
@@ -145,6 +147,26 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
                     and "Matching endpoints: 1" in grouped
                 )
                 assert "Loopback" in run(launcher, "inspect", port)
+                (root / "pyproject.toml").touch()
+                previous = Path.cwd()
+                try:
+                    # The listener belongs to this smoke-test Python process.
+                    os.chdir(root)
+                    projects = json.loads(
+                        run(
+                            launcher,
+                            "projects",
+                            "--port",
+                            port,
+                            "--path",
+                            str(root),
+                            "--json",
+                        )
+                    )
+                finally:
+                    os.chdir(previous)
+                assert projects["schema_version"] == 1
+                assert any(group["attributed"] for group in projects["groups"])
                 assert "Recording on" in run(
                     launcher,
                     "watch",

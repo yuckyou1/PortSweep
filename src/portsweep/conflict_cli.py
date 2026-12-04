@@ -9,7 +9,7 @@ from rich.text import Text
 from portsweep import conflicts, output
 from portsweep.inventory import Inventory, collect
 from portsweep.inventory_view import verified_process
-from portsweep.services import identify_service
+from portsweep.services import identify_service, is_docker_infrastructure
 
 SCHEMA_VERSION = 1
 DOCKER_HINTS = {"Docker daemon", "Docker port proxy", "Docker Desktop backend"}
@@ -98,13 +98,18 @@ def check(console, stderr, args):
     view = conflicts.PortView(inventory, args.protocol, args.address)
     assessments = [view.assess(port) for port in requested]
     status = conflicts.overall(assessments)
+    docker_view = None
+    if args.docker:
+        from portsweep import docker_cli
+
+        docker_view = docker_cli.capture().for_ports(set(requested), args.protocol)
     if args.json:
-        print(
-            json.dumps(
-                payload(view, assessments, identifiers=args.include_local_identifiers),
-                indent=2,
-            )
+        document = payload(
+            view, assessments, identifiers=args.include_local_identifiers
         )
+        if docker_view is not None:
+            document["docker"] = docker_cli.payload(docker_view, inventory)
+        print(json.dumps(document, indent=2))
         if status == conflicts.Status.FAILED:
             stderr.print("Socket collection failed. Run portsweep doctor for details.")
     else:
@@ -119,13 +124,34 @@ def check(console, stderr, args):
             )
         elif not inventory.usable:
             console.print("Run portsweep doctor for details.")
+        if docker_view is not None:
+            docker_cli.render(console, docker_view, inventory)
     return conflicts.EXIT_CODES[status]
 
 
-def suggest(console, args):
+def suggest(console, args, docker_view=None):
     inventory = collect(protocol=args.protocol, resolve_owners=False)
     view = conflicts.PortView(inventory, args.protocol, args.address)
-    candidates = view.candidates(args.port, args.port_range, args.count or 3)
+    excluded = frozenset()
+    if args.docker:
+        from portsweep import docker_cli
+
+        if docker_view is None:
+            docker_view = docker_cli.capture()
+        if docker_view.error:
+            console.print(
+                Text(
+                    f"Docker: {docker_view.error} Candidates use host socket evidence."
+                )
+            )
+        else:
+            excluded = docker_view.published_ports(args.protocol)
+            console.print(
+                "Docker-reported published ports for this protocol are excluded."
+            )
+    candidates = view.candidates(
+        args.port, args.port_range, args.count or 3, excluded=excluded
+    )
     if candidates:
         address = f" at {args.address}" if args.address is not None else ""
         console.print(
@@ -158,6 +184,18 @@ def free(console, args):
     item = view.assess(args.port)
     _assessment(console, view, item)
     _coverage(console, before)
+    docker_view = None
+    if args.docker:
+        from portsweep import docker_cli
+
+        docker_view = docker_cli.capture()
+        mapped = docker_view.for_ports({args.port}, args.protocol)
+        docker_cli.render(console, mapped, before)
+        if mapped.containers:
+            console.print(
+                "A shared Docker backend can serve unrelated containers. "
+                "Use portsweep docker --port PORT for read-only details or free --docker --suggest for candidates."
+            )
     if not item.matches:
         console.print(conflicts.LIMITATIONS[0])
         return 0 if item.status == conflicts.Status.CLEAR else 1
@@ -170,7 +208,11 @@ def free(console, args):
     docker_pids = {
         row.pid
         for row in rows
-        if (hint := identify_service(row)) is not None and hint.label in DOCKER_HINTS
+        if (
+            (process := verified_process(row)) is not None
+            and is_docker_infrastructure(process.name, process.executable)
+        )
+        or ((hint := identify_service(row)) is not None and hint.label in DOCKER_HINTS)
     }
     if docker_pids:
         console.print(
@@ -238,7 +280,7 @@ def free(console, args):
                 console, args.port, args.protocol, replace(before, endpoints=rows)
             )
         elif selection == "a":
-            return suggest(console, args)
+            return suggest(console, args, docker_view)
         elif selection == "p" and eligible:
             pid = args.pid
             if pid is None and len(pids) > 1:

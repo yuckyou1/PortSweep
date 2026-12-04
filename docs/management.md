@@ -53,6 +53,8 @@ Protection checks cover visible service state. Windows can omit services the cal
 
 ## Revalidation and outcomes
 
+Recognized Docker helper names and installation paths preserve shared-system blocking even when the CLI is absent or no Docker information was requested. Docker mappings and inferred projects never grant termination authorization. The existing native process protections and full-footprint checks still apply.
+
 After authorization, PortSweep checks the still-open handle, repeats the socket inventory, and compares the target's identity, requested owners, and affected footprint. It then repeats the process protection checks before sending the action. The handle or pidfd prevents a reused PID after pinning from redirecting the action to another process. Socket enumeration and execution are separate observations. A process can reopen an indistinguishable socket, change state between checks, or be restarted by another program.
 
 After sending the action, PortSweep waits for exit and takes a fresh socket snapshot. It distinguishes observed release, remaining bindings, apparent restarts, insufficient visibility, and timeouts. Port ownership is a point-in-time observation. PortSweep never probes or binds to a released port as part of verification.

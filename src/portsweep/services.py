@@ -32,6 +32,49 @@ SERVICES = {
 PYTHON_PORTS = {5000, 8000, 8080, 8888}
 PYTHON_NAME = re.compile(r"python(?:[0-9]+(?:\.[0-9]+)*)?w?$")
 DEVELOPMENT_RUNTIMES = {"node", "nodejs", "java", "javaw"}
+DOCKER_INFRASTRUCTURE = frozenset(
+    {
+        "dockerd",
+        "docker-proxy",
+        "com.docker.backend",
+        "com.docker.proxy",
+        "com.docker.service",
+        "com.docker.vpnkit",
+        "vpnkit",
+        "vpnkit-bridge",
+        "containerd",
+        "containerd-shim",
+        "containerd-shim-runc-v1",
+        "containerd-shim-runc-v2",
+        "rootlesskit",
+        "rootlesskit-docker-proxy",
+    }
+)
+
+
+def is_docker_infrastructure(name: str | None, executable: str | None) -> bool:
+    names = {
+        PureWindowsPath(value).name.casefold().removesuffix(".exe")
+        for value in (name, executable)
+        if value
+    }
+    if names & DOCKER_INFRASTRUCTURE:
+        return True
+    if not executable:
+        return False
+    path = PureWindowsPath(executable)
+    parts = tuple(part.casefold() for part in path.parts[1:])
+    if path.drive and path.is_absolute():
+        return parts[:3] in (
+            ("program files", "docker", "docker"),
+            ("program files (x86)", "docker", "docker"),
+        )
+    return path.root == "\\" and parts[:3] in (
+        ("usr", "lib", "docker"),
+        ("usr", "libexec", "docker"),
+        ("usr", "lib", "docker-desktop"),
+        ("opt", "docker-desktop", "bin"),
+    )
 
 
 @dataclass(frozen=True, slots=True)

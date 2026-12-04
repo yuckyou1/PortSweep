@@ -8,7 +8,9 @@ Use `portsweep COMMAND --help` for arguments and defaults. All long options requ
 | `check PORT [PORT ...] [--tcp or --udp] [--address IP] [--json]` | Passive preflight, TCP by default. |
 | `free PORT [--tcp or --udp] [--pid PID] [--dry-run]` | Guided selection, inspection, and explicit authorization. |
 | `free PORT --suggest [--tcp or --udp] [--address IP] [--range START-END] [--count N]` | Bounded, unreserved candidates based on one passive snapshot. |
-| `inspect PORT[/tcp or /udp]` | All visible matching owners, bindings, and available metadata. |
+| `inspect PORT[/tcp or /udp] [--project] [--docker]` | Visible socket owners and opt-in project or Docker context. |
+| `projects [--path PATH] [--process NAME] [--port PORT] [--compact] [--sort name or memory] [--json]` | Group listeners by inferred project. |
+| `docker [--port HOSTPORT] [--project NAME] [--compact] [--json]` | List reported published mappings from approved local Docker. |
 | `doctor` | Socket collection, metadata capabilities, and local history location. |
 | `watch [--interval SECONDS] [--duration SECONDS] [--port PORT] [--tcp or --udp] [--non-loopback] [--record]` | Foreground samples. Two seconds by default. Only `--record` stores observations. |
 | `history [--port PORT] [--days DAYS]` | Recorded evidence. Seven-day default. |
@@ -78,3 +80,23 @@ Bind addresses, PIDs, and verified process names are null by default. The opt-in
 `free --suggest` takes one fresh passive snapshot. It returns up to three candidates by default and accepts `--count 1–10`. An inclusive `--range START-END` can contain at most 1,024 ports in 1024–65535. The default range covers 100 ports starting just above the requested port, shifting down near 65535. The requested port and all observed or possible overlaps are excluded. Candidates can come from a partial view, which is identified in the output. A denied or unsupported view supplies none. OS exclusions can still prevent a bind, and another process can acquire the port.
 
 `free` exits 0 after a complete preview, cancellation, successful observed release, an absent conflict on an available view, or a candidate result. Exit 1 covers refusals, incomplete verification, or no candidates. Invalid arguments return 2. Interruption returns 130.
+
+## Project context
+
+`projects` reads working directories of verified process instances and checks recognized markers in each directory and up to four ancestors. A repository marker forms a boundary. A repository-only ancestor provides context when no closer manifest is known. Two plausible nested roots are reported as ambiguous. A command checks up to 128 marker directories and 256 verified process identities. It caches evidence within that invocation and derives the display name from the directory basename. Marker contents are excluded.
+
+`--path PATH` confines the search to a verified local directory. Processes with inaccessible metadata remain unknown. `--process NAME` matches a case-insensitive substring in verified process names. `--port PORT` matches the observed port across protocols. `--sort memory` displays higher known associated RSS first, counted once per verified process instance. `--show-paths` explicitly includes inferred roots in terminal output. `inspect PORT --project --show-paths` uses the same rules. A working directory can differ from the application being served.
+
+`projects --json` schema v1 emits coverage and groups with an `attributed` flag, counts, observed port/protocol pairs, scopes, known RSS, and association evidence. Associations include the evidence method, marker names, verified-identity flag, uptime, and matching endpoint count. Names, PIDs, creation times, and filesystem paths are excluded.
+
+## Docker context
+
+`docker` lists active containers and published ports. `--port` selects a published host port. `--project` matches a Compose project label case-insensitively and exactly. Plain exposed ports are excluded. Host-network containers can report no published mapping. Stopped containers are outside this active listing.
+
+A matching address, family, protocol, and port is reported as an exact visible bind. That comparison cannot establish container ownership or external reachability. Missing binds can reflect namespace, address-family, timing, or collector limitations.
+
+`inspect PORT --docker`, `check PORT ... --docker`, and `free PORT --docker` add the same independent mapping data. Check statuses and exit codes still describe host socket assessments. `free PORT --docker --suggest` also excludes reported published ports for the selected protocol. When Docker is unavailable it reports the limitation and bases candidates on host observations.
+
+`docker --json` schema v1 returns Docker status, socket coverage, and records with container state, a host-network flag, and host and target ports, protocol, binding scope, and exact-bind status. Container names, IDs, images, labels, and bind addresses are excluded. `check --docker --json` embeds this redacted structure under `docker`.
+
+Docker uses an approved local CLI. `DOCKER_CONTEXT` selects a named context; otherwise `DOCKER_HOST` takes priority over configured context. The combination of explicit `default` context and `DOCKER_HOST` is refused as ambiguous. The integration supports approved Windows Docker pipes and verified local Linux Unix sockets. TCP, SSH, HTTP, HTTPS, remote named pipes, and unverifiable endpoints are refused. [Docker CLI configuration](https://docs.docker.com/reference/cli/docker/#environment-variables) · [Container listing fields](https://docs.docker.com/reference/cli/docker/container/ls/#format-the-output---format)

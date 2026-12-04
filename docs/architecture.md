@@ -69,6 +69,8 @@ Review candidates indicate a service worth manual review. Uptime, binding scope 
 
 ## Commands
 
+Phase C adds opt-in context providers. Project attribution brackets the working-directory read with fresh creation-time checks, pins each ordinary directory component during marker inspection, and caches identity and marker evidence for one command. Docker uses client-only context queries, then a pinned local transport and isolated configuration for one bounded container listing. It formats only selected fields and the two Compose labels. The mapping and host socket snapshots are independent observations.
+
 Phase A scan separates collection, selection, and rendering. One socket inventory supplies the observed count and coverage. `ScanFilters` selects matching rows, and `ProcessGroup` aggregates verified PID and creation-time pairs. Rendering and RSS aggregation use the matching subset. Simple scans request names and RSS without fetching executable paths or account names. Grouped and development views use the collector’s existing detailed metadata for service hints. These views make no network requests, persist no results, and do not feed filters into management authorization.
 
 Phase B `PortView` indexes passive observations by protocol, port, and address context. `check` scopes owner metadata reads to the requested ports within one enumeration. Candidate selection skips process metadata, rejects every indexed direct or possible overlap, and uses a bounded range. Guided `free` selects against the same management snapshot that supplies its impact plan. It shares `kill`’s preview, pin, confirmation, execution, and outcome path. Candidate and check results supply no authorization for management.
