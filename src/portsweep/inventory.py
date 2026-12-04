@@ -1,0 +1,223 @@
+"""Read and normalize the current local socket inventory."""
+
+import ipaddress
+import math
+import socket
+import sys
+import time
+from dataclasses import dataclass
+from enum import StrEnum
+
+import psutil
+
+
+class Scope(StrEnum):
+    LOOPBACK = "Loopback"
+    WILDCARD = "Wildcard"
+    SPECIFIC = "Specific interface"
+    UNKNOWN = "Unknown"
+
+
+class OwnerStatus(StrEnum):
+    VERIFIED = "Verified"
+    MISSING_PID = "PID unavailable"
+    DENIED = "Access denied"
+    GONE = "Process disappeared"
+    CHANGED = "Process identity changed"
+    UNAVAILABLE = "Process identity unavailable"
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessInfo:
+    pid: int
+    created: float
+    name: str | None
+    executable: str | None
+    username: str | None
+    rss: int | None
+
+    def uptime(self, observed: float) -> float:
+        return max(0, observed - self.created)
+
+
+@dataclass(frozen=True, slots=True)
+class Owner:
+    status: OwnerStatus
+    process: ProcessInfo | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Endpoint:
+    protocol: str
+    family: int
+    address: str
+    port: int
+    pid: int | None
+    scope: Scope
+    owner: Owner
+
+    @property
+    def process(self) -> ProcessInfo | None:
+        return self.owner.process
+
+
+@dataclass(frozen=True, slots=True)
+class Inventory:
+    endpoints: tuple[Endpoint, ...]
+    observed: float
+    coverage: str
+    notes: tuple[str, ...] = ()
+
+    @property
+    def usable(self) -> bool:
+        return self.coverage in ("Available", "Partial")
+
+
+def classify_address(address: str, family: int) -> tuple[str, Scope]:
+    """Return the canonical numeric address and its local bind scope."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address, Scope.UNKNOWN
+    expected_version = 4 if family == socket.AF_INET else 6
+    if ip.version != expected_version:
+        return address, Scope.UNKNOWN
+    effective = ip
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        effective = ip.ipv4_mapped
+    if effective.is_unspecified:
+        return str(ip), Scope.WILDCARD
+    if effective.is_loopback:
+        return str(ip), Scope.LOOPBACK
+    return str(ip), Scope.SPECIFIC
+
+
+def _read_field(read):
+    try:
+        return read()
+    except (psutil.AccessDenied, NotImplementedError, OSError, RuntimeError):
+        return None
+
+
+def read_owner(pid: int, observed: float) -> Owner:
+    """Read only allowed metadata and verify a fresh instance before attribution."""
+    try:
+        process = psutil.Process(pid)
+        with process.oneshot():
+            created = process.create_time()
+            if not math.isfinite(created) or created <= 0:
+                return Owner(OwnerStatus.UNAVAILABLE)
+            if created > observed:
+                return Owner(OwnerStatus.CHANGED)
+
+            name = _read_field(process.name)
+            executable = _read_field(process.exe)
+            username = _read_field(process.username)
+            memory = _read_field(process.memory_info)
+
+        # A second instance bypasses the first object's cached creation time.
+        if psutil.Process(pid).create_time() != created:
+            return Owner(OwnerStatus.CHANGED)
+    except psutil.NoSuchProcess:
+        return Owner(OwnerStatus.GONE)
+    except (psutil.AccessDenied, PermissionError):
+        return Owner(OwnerStatus.DENIED)
+    except (NotImplementedError, OSError, RuntimeError):
+        return Owner(OwnerStatus.UNAVAILABLE)
+
+    info = ProcessInfo(
+        pid,
+        created,
+        name or None,
+        executable or None,
+        username or None,
+        None if memory is None else memory.rss,
+    )
+    return Owner(OwnerStatus.VERIFIED, info)
+
+
+def collect(
+    *, protocol: str | None = None, port: int | None = None, probe: bool = False
+) -> Inventory:
+    """Enumerate once and resolve each selected PID once per invocation."""
+    observed = time.time()
+    try:
+        sockets = psutil.net_connections(kind="inet")
+    except (psutil.AccessDenied, PermissionError):
+        explanation = (
+            "The macOS psutil system-wide backend denied access for this account."
+            if sys.platform == "darwin"
+            else "The OS denied access to its socket table."
+        )
+        return Inventory((), observed, "Denied", (explanation,))
+    except NotImplementedError:
+        return Inventory(
+            (), observed, "Unsupported", ("System-wide socket lookup unavailable.",)
+        )
+    except (psutil.Error, OSError, RuntimeError):
+        return Inventory(
+            (), observed, "Failed", ("The OS socket table could not be read.",)
+        )
+
+    notes = ()
+    if sys.platform.startswith("linux"):
+        notes = (
+            "Linux may omit restricted sockets; coverage is limited to this network namespace.",
+        )
+    elif sys.platform != "win32":
+        notes = ("Socket visibility on this platform is best effort.",)
+    coverage = "Partial" if notes else "Available"
+    if probe:
+        return Inventory((), observed, coverage, notes)
+
+    owners = {None: Owner(OwnerStatus.MISSING_PID)}
+    endpoints = {}
+    for row in sockets:
+        if row.family not in (socket.AF_INET, socket.AF_INET6) or not row.laddr:
+            continue
+        if row.type == socket.SOCK_STREAM and row.status == psutil.CONN_LISTEN:
+            transport = "tcp"
+        elif row.type == socket.SOCK_DGRAM:
+            transport = "udp"
+        else:
+            continue
+        address, local_port = row.laddr
+        if not 1 <= local_port <= 65535:
+            continue
+        if (protocol and transport != protocol) or (port and local_port != port):
+            continue
+        address, scope = classify_address(address, row.family)
+        pid = row.pid if row.pid is not None and row.pid > 0 else None
+        key = (transport, row.family, address, local_port, pid)
+        if key in endpoints:
+            continue
+        if pid not in owners:
+            owners[pid] = read_owner(pid, observed)
+        endpoints[key] = Endpoint(
+            transport, row.family, address, local_port, pid, scope, owners[pid]
+        )
+
+    return Inventory(
+        tuple(sort_endpoints(endpoints.values())), observed, coverage, notes
+    )
+
+
+def sort_endpoints(endpoints, order="port") -> list[Endpoint]:
+    def sort_key(endpoint: Endpoint):
+        base = (
+            endpoint.port,
+            endpoint.protocol,
+            endpoint.family,
+            endpoint.address,
+            endpoint.pid or 0,
+        )
+        if order == "port":
+            return base
+        process = endpoint.process
+        metric = None
+        if process:
+            metric = process.rss if order == "memory" else -process.created
+        # Larger memory or longer uptime first, with unknown values at the end.
+        return (metric is None, -(metric or 0), *base)
+
+    return sorted(endpoints, key=sort_key)
