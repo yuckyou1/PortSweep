@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 import psutil
 
 from portsweep import storage
-from portsweep.inventory import Endpoint, Inventory, Scope
+from portsweep.inventory import Endpoint, Inventory, Scope, classify_address
 
 DAY = 86400
 CANDIDATE = "review_candidate"
@@ -139,10 +139,17 @@ def _key(row: Endpoint):
 
 
 def _record_key(row):
+    address = row["address"]
+    if (
+        isinstance(address, str)
+        and row["family"] == 6
+        and address.startswith("::ffff:")
+    ):
+        address, _ = classify_address(address, socket.AF_INET6)
     return (
         row["protocol"],
         row["family"],
-        row["address"],
+        address,
         row["port"],
         row["pid"],
         row["created"],
@@ -241,7 +248,26 @@ def findings(db, inventory: Inventory, cutoff, policy: Policy) -> list[Finding]:
         if db is not None
         else []
     )
-    verified = {_record_key(row): row for row in records if row["created"] is not None}
+    verified = {}
+    for row in records:
+        if row["created"] is None:
+            continue
+        key = _record_key(row)
+        earlier = verified.get(key)
+        if earlier is None:
+            verified[key] = row
+            continue
+        latest = max((earlier, row), key=lambda item: item["latest_sample"])
+        hits = [
+            stamp
+            for stamp in (earlier["last_hit"], row["last_hit"])
+            if stamp is not None
+        ]
+        verified[key] = dict(latest) | {
+            "first": min(earlier["first"], row["first"]),
+            "last": max(earlier["last"], row["last"]),
+            "last_hit": max(hits, default=None),
+        }
     current_keys = {_key(row) for row in inventory.endpoints if row.process}
     current = [
         _current(db, row, verified.get(_key(row)), inventory, cutoff, policy)

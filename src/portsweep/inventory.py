@@ -84,13 +84,32 @@ def classify_address(address: str, family: int) -> tuple[str, Scope]:
     if ip.version != expected_version:
         return address, Scope.UNKNOWN
     effective = ip
+    canonical = str(ip)
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         effective = ip.ipv4_mapped
+        mapped = int(effective)
+        canonical = f"::ffff:{mapped >> 16:x}:{mapped & 0xFFFF:x}"
+        if ip.scope_id:
+            canonical += f"%{ip.scope_id}"
     if effective.is_unspecified:
-        return str(ip), Scope.WILDCARD
+        return canonical, Scope.WILDCARD
     if effective.is_loopback:
-        return str(ip), Scope.LOOPBACK
-    return str(ip), Scope.SPECIFIC
+        return canonical, Scope.LOOPBACK
+    return canonical, Scope.SPECIFIC
+
+
+def mapped_dotted_alias(address: str) -> str | None:
+    """Recognize records from builds whose ipaddress used dotted mapped IPv6."""
+    if not address.startswith("::ffff:"):
+        return None
+    try:
+        ip = ipaddress.IPv6Address(address)
+    except ValueError:
+        return None
+    if ip.ipv4_mapped is None:
+        return None
+    zone = f"%{ip.scope_id}" if ip.scope_id else ""
+    return f"::ffff:{ip.ipv4_mapped}{zone}"
 
 
 def _read_field(read):

@@ -8,6 +8,7 @@ from test_monitor import FakeClock, endpoint
 from portsweep import management as mgmt
 from portsweep.inventory import Inventory, Owner, OwnerStatus
 from portsweep.linux_process import LinuxProcess
+from portsweep.linux_process import open_process as open_linux_process
 from portsweep.windows_process import (
     PROTECTION_LEVEL_NONE,
     WAIT_TIMEOUT,
@@ -49,6 +50,15 @@ def test_different_owners_require_explicit_selection():
     assert prepare(tcp, udp, pid=udp.pid).target.pid == udp.pid
     with pytest.raises(mgmt.ActionError, match="not a uniquely verified owner"):
         prepare(tcp, udp, pid=52)
+
+
+def test_shared_tcp_port_retains_both_owners_in_the_approved_footprint():
+    selected, peer = endpoint(), endpoint(pid=81)
+    with pytest.raises(mgmt.ActionError, match="Multiple owners"):
+        prepare(selected, peer, protocol="tcp")
+    plan = prepare(selected, peer, protocol="tcp", pid=selected.pid)
+    assert plan.affected == (selected,)
+    assert {owner[-2] for owner in plan.owners} == {selected.pid, peer.pid}
 
 
 def test_partial_requires_pid_on_linux(monkeypatch):
@@ -129,6 +139,13 @@ def test_linux_sends_only_the_explicit_signal(monkeypatch, force, selected):
     monkeypatch.setattr(LinuxProcess, "wait", lambda *_: False)
     LinuxProcess(17, None).terminate(force)
     assert observed == [(17, selected)]
+
+
+def test_linux_has_no_numeric_pid_fallback(monkeypatch):
+    monkeypatch.delattr(mgmt.os, "pidfd_open", raising=False)
+    with pytest.raises(mgmt.ActionError, match="Stable Linux process handles"):
+        with open_linux_process(SimpleNamespace(pid=11)):
+            pytest.fail("Unexpected fallback without pidfd support")
 
 
 @pytest.mark.parametrize(

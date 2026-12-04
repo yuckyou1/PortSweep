@@ -2,12 +2,14 @@ import csv
 import io
 import json
 from dataclasses import replace
+from pathlib import PureWindowsPath
 
 import pytest
 from test_monitor import endpoint
 from test_review import NOW, inventory, save
 
 from portsweep import cli, reports, review_cli, storage
+from portsweep.paths import ordinary_windows_path
 
 
 @pytest.fixture
@@ -139,8 +141,9 @@ def test_missing_history_empty_export_and_corrupt_database(
     assert len(rows) == 1 and rows[0]["record_type"] == "metadata"
     assert json.loads(rows[0]["coverage"])["status"] == "missing_history"
     assert not target.parent.exists()
-    target.parent.mkdir()
+    target.parent.mkdir(mode=0o700)
     target.write_bytes(b"corrupt fake database" * 50)
+    target.chmod(0o600)
     assert cli.main(["report", "history"]) == 1
     out = capsys.readouterr()
     assert not out.out and "corrupt" in out.err
@@ -154,3 +157,19 @@ def test_failed_inventory_keeps_diagnostics_off_stdout(monkeypatch, capsys):
     out = capsys.readouterr()
     assert json.loads(out.out)["coverage"]["status"] == "failed"
     assert "Socket inventory unavailable" in out.err
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        r"\\server\share\report.json",
+        r"\\.\NUL",
+        r"\\?\C:\report.json",
+        r"C:report.json",
+        r"C:\report.json:stream",
+        r"output\NUL.json",
+    ],
+)
+def test_windows_destinations_must_be_ordinary_local_files(value):
+    assert not ordinary_windows_path(PureWindowsPath(value))
+    assert ordinary_windows_path(PureWindowsPath(r"C:\reports\review.json"))

@@ -159,8 +159,15 @@ def _review_options(command):
         )
 
 
+class ExactArgumentParser(argparse.ArgumentParser):
+    """Require complete option names, including destructive authorization flags."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, allow_abbrev=False, **kwargs)
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = ExactArgumentParser(
         prog="portsweep",
         description="Find the services you forgot were running.",
         epilog="Observe local bindings and the processes behind them.",

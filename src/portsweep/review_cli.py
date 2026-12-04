@@ -20,7 +20,8 @@ def _policy(args):
 
 
 def _local(address, port):
-    address = literal(address)
+    address = literal(str(address))
+    port = literal(str(port))
     return f"[{address}]:{port}" if ":" in address else f"{address}:{port}"
 
 
@@ -84,7 +85,7 @@ def idle(console, args):
             name = literal(item.name) if item.name else "Name unavailable"
             console.print(
                 Text(
-                    f"  {name} / PID {item.pid} / RSS {memory(item.rss)} / uptime {uptime(item.uptime)}"
+                    f"  {name} / PID {literal(str(item.pid))} / RSS {memory(item.rss)} / uptime {uptime(item.uptime)}"
                 )
             )
         if item.classification == review.CANDIDATE or args.explain:

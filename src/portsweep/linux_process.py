@@ -54,7 +54,7 @@ class LinuxProcess:
         own = Path(psutil.PROCFS_PATH) / "self"
         if any(
             os.readlink(peer / "ns" / kind) != os.readlink(own / "ns" / kind)
-            for kind in ("pid", "user", "net")
+            for kind in ("pid", "user", "net", "mnt")
         ):
             raise ActionError("The target uses a different Linux namespace.")
         groups = [

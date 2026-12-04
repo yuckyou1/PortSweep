@@ -1,6 +1,6 @@
 import subprocess
 import sys
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 
 import pytest
@@ -8,6 +8,7 @@ from test_watch_windows import run_cli
 from test_watch_windows import state as state
 
 from portsweep import cli, management, management_cli
+from portsweep.windows_process import WindowsAPI
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "win32", reason="Windows native process-handle integration"
@@ -16,7 +17,7 @@ pytestmark = pytest.mark.skipif(
 CHILD = """
 import socket, sys
 with socket.socket() as tcp, socket.socket(type=socket.SOCK_DGRAM) as udp:
-    tcp.bind(('127.0.0.1', 0))
+    tcp.bind(('127.0.0.1', int(sys.argv[1])))
     tcp.listen()
     udp.bind(('127.0.0.1', 0))
     print(tcp.getsockname()[1], udp.getsockname()[1], flush=True)
@@ -24,11 +25,31 @@ with socket.socket() as tcp, socket.socket(type=socket.SOCK_DGRAM) as udp:
 """
 
 
+@pytest.fixture(autouse=True)
+def interactive_management_session():
+    api = WindowsAPI()
+    try:
+        api.verify_owner(api.current())
+    except management.ActionError as exc:
+        if any(
+            reason in str(exc)
+            for reason in (
+                "outside the caller's interactive Windows session",
+                "does not have an interactive Windows logon token",
+                "has a Windows service logon token",
+            )
+        ):
+            pytest.skip(
+                "Windows management requires an interactive, non-service session"
+            )
+        raise
+
+
 @contextmanager
-def disposable():
+def disposable(port=0):
     # Use the real interpreter, so Popen.pid is also the socket owner.
     with subprocess.Popen(
-        [sys._base_executable, "-I", "-c", CHILD],
+        [sys._base_executable, "-I", "-c", CHILD, str(port)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -136,3 +157,38 @@ def test_live_cleanup_acts_only_on_selected_instance(state, monkeypatch, capsys)
         assert f"PID {chosen.pid} outcome" in result.out
         assert f"PID {other.pid} outcome" not in result.out
         assert chosen.wait(timeout=5) is not None and other.poll() is None
+
+
+def test_live_rebind_after_action_reports_replacement():
+    with ExitStack() as stack:
+        child, port, _ = stack.enter_context(disposable())
+        request = management.Request(int(port), "tcp")
+        plan = management.prepare(management.snapshot(), (request,), child.pid)
+
+        def rebind():
+            assert child.wait(timeout=5) is not None
+            new, _, _ = stack.enter_context(disposable(int(port)))
+            assert new.pid != child.pid
+
+        with management.pin(plan) as handle:
+            outcome = management.execute(
+                plan, handle, force=False, timeout=5, on_sent=rebind
+            )
+        assert outcome.status == "still_bound" and outcome.possible_restart
+        assert any(
+            row.pid != child.pid and row.port == int(port) for row in outcome.bindings
+        )
+
+
+def test_live_rapid_restarts_never_inherit_the_pinned_action():
+    with ExitStack() as stack:
+        original, port, _ = stack.enter_context(disposable())
+        request = management.Request(int(port), "tcp")
+        plan = management.prepare(management.snapshot(), (request,), original.pid)
+        with management.pin(plan) as handle:
+            original.communicate(input="\n", timeout=5)
+            for _ in range(3):
+                with disposable(int(port)) as (replacement, _, _):
+                    with pytest.raises(management.AlreadyExited):
+                        management.execute(plan, handle, force=True, timeout=1)
+                    assert replacement.poll() is None

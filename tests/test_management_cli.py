@@ -66,6 +66,9 @@ def fake(monkeypatch):
         ["kill", "5432", "--pid", "4294967296"],
         ["kill", "5432", "--tcp", "--udp"],
         ["kill", "5432", "--dry-run", "--yes"],
+        ["kill", "5432", "--ye"],
+        ["kill", "5432", "--yes", "--for"],
+        ["storage", "prune", "--days", "30", "--y"],
         ["kill", "5432", "--timeout", "NaN"],
         ["kill", "5432", "--timeout", "3601"],
         ["cleanup", "--yes"],
@@ -77,13 +80,14 @@ def test_management_cli_validates_args(args):
     assert error.value.code == 2
 
 
-def test_dry_run_narrow_and_no_color(fake, capsys, monkeypatch):
+@pytest.mark.parametrize("width", [24, 44])
+def test_dry_run_narrow_and_no_color(fake, capsys, monkeypatch, width):
     sent, _, _ = fake
-    monkeypatch.setenv("COLUMNS", "44")
+    monkeypatch.setenv("COLUMNS", str(width))
     assert cli.main(["kill", "5432", "--tcp", "--dry-run", "--no-color"]) == 0
     rendered = capsys.readouterr().out
     assert "5432" in rendered and "8288" in rendered and "[bold]" in rendered
-    assert "\x1b" not in rendered and max(map(len, rendered.splitlines())) <= 44
+    assert "\x1b" not in rendered and max(map(len, rendered.splitlines())) <= width
     assert "Dry run" in rendered and not sent
 
 

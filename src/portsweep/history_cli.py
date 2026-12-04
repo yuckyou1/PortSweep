@@ -1,6 +1,5 @@
 """Terminal views and command orchestration for monitoring and history."""
 
-import sys
 import time
 from contextlib import nullcontext
 from dataclasses import replace
@@ -14,22 +13,26 @@ from rich.text import Text
 from portsweep import storage
 from portsweep.inventory import Scope, collect
 from portsweep.monitor import Sampler
-from portsweep.output import ACCENT, literal, memory, uptime
+from portsweep.output import ACCENT, interactive_terminal, literal, memory, uptime
 from portsweep.paths import history_path
 
 DAY = 86400
 
 
 def _utc(value):
-    return (
-        datetime.fromtimestamp(value, UTC).isoformat(timespec="seconds")
-        if value is not None
-        else "-"
-    )
+    try:
+        return (
+            datetime.fromtimestamp(value, UTC).isoformat(timespec="seconds")
+            if value is not None
+            else "-"
+        )
+    except (OverflowError, OSError, TypeError, ValueError):
+        return "-"
 
 
 def _address(address, port):
-    address = literal(address)
+    address = literal(str(address))
+    port = literal(str(port))
     return f"[{address}]:{port}" if ":" in address else f"{address}:{port}"
 
 
@@ -187,7 +190,7 @@ def watch(console, args):
                 redirect_stdout=False,
                 redirect_stderr=False,
             )
-            if console.is_terminal and not console.is_dumb_terminal
+            if console.file.isatty() and not console.is_dumb_terminal
             else nullcontext()
         )
         totals = dict(usable=0, failed=0, skipped=0)
@@ -287,7 +290,9 @@ def history(console, days, port):
             if row["created"] is not None:
                 name = literal(row["name"]) if row["name"] else "name unavailable"
                 console.print(
-                    Text(f"{name} / PID {row['pid']} / created {_utc(row['created'])}")
+                    Text(
+                        f"{name} / PID {literal(str(row['pid']))} / created {_utc(row['created'])}"
+                    )
                 )
                 console.print(
                     f"Process age at observations reached {uptime(row['lifetime'])}."
@@ -295,8 +300,8 @@ def history(console, days, port):
             else:
                 console.print(
                     Text(
-                        f"Unverified owner in session {row['unresolved_session']} "
-                        f"({literal(row['owner_statuses'])}) / observed PID {row['pid'] or '-'}."
+                        f"Unverified owner in session {literal(str(row['unresolved_session']))} "
+                        f"({literal(row['owner_statuses'])}) / observed PID {literal(str(row['pid'] or '-'))}."
                     )
                 )
             console.print(f"First {_utc(row['first'])} / Last {_utc(row['last'])}")
@@ -353,7 +358,11 @@ def manage(console, args):
                 )
         return 0
     cutoff = time.time() - args.days * DAY
-    with storage.open_history(path) as db:
+    identity = storage.file_identity(path)
+    if identity is None:
+        console.print("No history database.")
+        return 0
+    with storage.open_history(path, expected_identity=identity) as db:
         if db is None:
             console.print("No history database.")
             return 0
@@ -367,7 +376,7 @@ def manage(console, args):
     if args.dry_run or not (plan.samples or plan.sessions):
         return 0
     if not args.yes:
-        if not sys.stdin.isatty():
+        if not interactive_terminal(console):
             console.print(
                 "Pruning requires explicit confirmation. Use --yes to apply this selection."
             )
@@ -379,7 +388,11 @@ def manage(console, args):
         if not confirmed:
             console.print("Prune cancelled.")
             return 0
-    with storage.open_history(path, write=True) as db:
+    if not identity[1]:
+        raise storage.StorageError(
+            "This filesystem cannot verify the database identity for pruning."
+        )
+    with storage.open_history(path, write=True, expected_identity=identity) as db:
         if db is None:
             raise storage.StorageError(
                 "History database disappeared after the preview."

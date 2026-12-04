@@ -8,7 +8,7 @@ from rich.text import Text
 
 from portsweep import management, review, storage
 from portsweep.history_cli import _state_path
-from portsweep.output import ACCENT, literal, memory, uptime
+from portsweep.output import ACCENT, interactive_terminal, literal, memory, uptime
 from portsweep.reports import timestamp
 from portsweep.review_cli import _review
 from portsweep.services import identify_service
@@ -17,7 +17,7 @@ DEFAULT_TIMEOUT = 5.0
 
 
 def _interactive(console):
-    return bool(sys.stdin and sys.stdin.isatty() and console.is_terminal)
+    return interactive_terminal(console)
 
 
 def _read(prompt):

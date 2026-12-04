@@ -1,3 +1,4 @@
+import socket
 from dataclasses import replace
 
 import pytest
@@ -185,3 +186,11 @@ def test_sort_and_filter():
     assert review.select((first, second), order="last-activity") == [second, first]
     assert review.select((second, first), order="uptime") == [first, second]
     assert review.select((second, first), non_loopback=True) == [first]
+
+
+def test_review_matches_legacy_dotted_ipv6_identity(db):
+    legacy = replace(endpoint(), family=socket.AF_INET6, address="::ffff:127.0.0.1")
+    save(db, legacy, [0, 0, 0])
+    current = replace(legacy, address="::ffff:7f00:1")
+    (finding,) = review.findings(db, inventory(current), NOW - 100, POLICY)
+    assert finding.classification == review.CANDIDATE

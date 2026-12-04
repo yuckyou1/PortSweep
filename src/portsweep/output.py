@@ -1,5 +1,6 @@
 """Render compact observations and process details for a terminal."""
 
+import sys
 import unicodedata
 from datetime import UTC, datetime
 
@@ -12,6 +13,15 @@ from portsweep.services import identify_service
 
 ACCENT = "bold cyan"
 UNKNOWN = "-"
+
+
+def interactive_terminal(console: Console) -> bool:
+    return bool(
+        sys.stdin
+        and sys.stdin.isatty()
+        and console.file.isatty()
+        and not console.is_dumb_terminal
+    )
 
 
 def literal(value: str) -> str:

@@ -2,12 +2,14 @@
 
 import os
 import socket
+import stat
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from portsweep.inventory import Endpoint
+from portsweep.inventory import Endpoint, mapped_dotted_alias
 from portsweep.monitor import Finish, Sample
+from portsweep.paths import ordinary_windows_path
 
 try:
     import sqlite3
@@ -126,31 +128,81 @@ def _migrate(db):
             db.execute(f"PRAGMA user_version = {revision}")
 
 
+def _metadata(path: Path, *, directory: bool = False):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    reparse = bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+    valid_type = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)
+    if reparse or not valid_type or (not directory and info.st_nlink != 1):
+        raise StorageError(
+            "History requires an ordinary directory and regular, unlinked database files."
+        )
+    if os.name != "nt" and (info.st_uid != os.geteuid() or info.st_mode & 0o077):
+        raise StorageError(
+            "History directory and files must belong to the current user and be private."
+        )
+    return info
+
+
+def file_identity(path: Path) -> tuple[int, int] | None:
+    with safe_errors():
+        if os.name == "nt" and not ordinary_windows_path(path):
+            raise StorageError("History requires an ordinary local path.")
+        if _metadata(path.parent, directory=True) is None:
+            return None
+        info = _metadata(path)
+        return (info.st_dev, info.st_ino) if info is not None else None
+
+
 @contextmanager
-def open_history(path: Path, *, write: bool = False, create: bool = False):
+def open_history(
+    path: Path,
+    *,
+    write: bool = False,
+    create: bool = False,
+    expected_identity: tuple[int, int] | None = None,
+):
     """Open read-only by default. Only explicit recording creates a database."""
     if sqlite3 is None:
         raise StorageError("This Python installation has no SQLite support.")
     with safe_errors():
-        if path.is_symlink():
-            raise StorageError("History database symlinks are not supported.")
+        identity = file_identity(path)
+        if expected_identity is not None and identity != expected_identity:
+            raise StorageError(
+                "History database changed after the preview. Review and authorize again."
+            )
         if create:
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            try:
-                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            except FileExistsError:
-                pass
-            else:
-                os.close(fd)
-        elif not path.exists():
+            if identity is None:
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                _metadata(path.parent, directory=True)
+                try:
+                    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                except FileExistsError:
+                    pass
+                else:
+                    os.close(fd)
+                identity = file_identity(path)
+        elif identity is None:
             yield None
             return
+        for suffix in ("-journal", "-wal", "-shm"):
+            _metadata(path.with_name(path.name + suffix))
         mode = "rw" if write else "ro"
         uri = f"{path.absolute().as_uri()}?mode={mode}"
         with closing(sqlite3.connect(uri, uri=True, timeout=BUSY_SECONDS)) as db:
+            if file_identity(path) != identity:
+                raise StorageError(
+                    "History database changed while it was being opened."
+                )
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys = ON")
             db.execute("PRAGMA trusted_schema = OFF")
+            if not write:
+                db.execute("PRAGMA query_only = ON")
             if write:
                 page_size = db.execute("PRAGMA page_size").fetchone()[0]
                 db.execute(f"PRAGMA max_page_count = {max(1, MAX_BYTES // page_size)}")
@@ -216,12 +268,16 @@ def _endpoint_id(db, session_id: int, row: Endpoint, owners) -> int:
         process_id,
         session_id if process_id is None else None,
     )
-    existing = db.execute(
-        """SELECT id FROM endpoint WHERE protocol=? AND family=? AND address=? AND port=?
+    find_endpoint = """SELECT id FROM endpoint WHERE protocol=? AND family=? AND address=? AND port=?
            AND coalesce(pid, 0)=coalesce(?, 0) AND coalesce(process_id, 0)=coalesce(?, 0)
-           AND coalesce(unresolved_session, 0)=coalesce(?, 0)""",
-        (*values[:4], *values[5:]),
-    ).fetchone()
+           AND coalesce(unresolved_session, 0)=coalesce(?, 0)"""
+    existing = db.execute(find_endpoint, (*values[:4], *values[5:])).fetchone()
+    if not existing and row.family == socket.AF_INET6:
+        alias = mapped_dotted_alias(row.address)
+        if alias and alias != row.address:
+            existing = db.execute(
+                find_endpoint, (*values[:2], alias, values[3], *values[5:])
+            ).fetchone()
     if existing:
         return existing[0]
     return db.execute(
@@ -359,7 +415,7 @@ def review_history(db, cutoff, now):
                FROM sample s JOIN observation o ON o.sample_id=s.id
                WHERE s.utc BETWEEN ? AND ? GROUP BY o.endpoint_id
            )
-           SELECT e.*, p.created, p.name, t.first, t.last, t.last_hit, s.session_id
+           SELECT e.*, p.created, p.name, t.first, t.last, t.last_hit, t.latest_sample, s.session_id
            FROM totals t JOIN sample s ON s.id=t.latest_sample JOIN endpoint e ON e.id=t.endpoint_id
            LEFT JOIN process_instance p ON p.id=e.process_id
            ORDER BY e.port, e.protocol, e.family, e.address, e.pid, p.created, e.id""",

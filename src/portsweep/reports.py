@@ -9,6 +9,7 @@ from pathlib import Path
 
 from portsweep.inventory import Scope
 from portsweep.output import literal
+from portsweep.paths import ordinary_windows_path
 
 SCHEMA_VERSION = 1
 FIELDS = (
@@ -74,7 +75,7 @@ def timestamp(value):
             .isoformat(timespec="microseconds")
             .replace("+00:00", "Z")
         )
-    except (ValueError, OverflowError, OSError):
+    except (TypeError, ValueError, OverflowError, OSError):
         return None
 
 
@@ -182,12 +183,8 @@ def write(stream, payload, format_name, output: Path | None):
         if output is None:
             _serialize(stream, payload, format_name)
             return
-        if os.name == "nt" and (
-            output.is_reserved()
-            or str(output).startswith(("\\\\.\\", "\\\\?\\"))
-            or any(":" in part for part in output.parts[bool(output.anchor) :])
-        ):
-            raise ExportError("Use an ordinary output file path.")
+        if os.name == "nt" and not ordinary_windows_path(output):
+            raise ExportError("Use an ordinary local output file path.")
         # Exclusive creation rejects existing files, including symlinks.
         fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as target:

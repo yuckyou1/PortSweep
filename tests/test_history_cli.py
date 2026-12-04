@@ -1,5 +1,4 @@
 import time
-from types import SimpleNamespace
 
 import pytest
 from test_monitor import FakeClock, endpoint, snapshot
@@ -118,14 +117,14 @@ def test_prune_confirmation_and_preview(history_file, monkeypatch, capsys):
         record(db, time.time() - 40 * history_cli.DAY, endpoint())
         record(db, time.time(), endpoint(port=7531))
     args = ["storage", "prune", "--days", "30"]
-    monkeypatch.setattr(history_cli.sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    monkeypatch.setattr(history_cli, "interactive_terminal", lambda _: False)
     assert cli.main([*args, "--dry-run"]) == 0
     assert "Samples: 1 / Endpoint observations: 1 / Finished sessions: 1" in " ".join(
         capsys.readouterr().out.split()
     )
     assert cli.main(args) == 1
     assert "requires explicit confirmation" in capsys.readouterr().out
-    monkeypatch.setattr(history_cli.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(history_cli, "interactive_terminal", lambda _: True)
     monkeypatch.setattr("builtins.input", lambda message: "no")
     assert cli.main(args) == 0
     assert "Prune cancelled" in capsys.readouterr().out
@@ -137,3 +136,14 @@ def test_prune_confirmation_and_preview(history_file, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "7531" in out and "Insufficient observation coverage" in out
     assert "5432" not in out
+
+
+def test_history_escapes_control_characters_in_imported_text_fields(
+    history_file, capsys
+):
+    with storage.open_history(history_file, write=True, create=True) as db, db:
+        record(db, time.time(), endpoint())
+        db.execute("UPDATE endpoint SET pid=?", ("sample\x07value",))
+    assert cli.main(["history", "--no-color"]) == 0
+    output = capsys.readouterr().out
+    assert "sample\\x07value" in output and "\x07" not in output

@@ -1,3 +1,5 @@
+import os
+import socket
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -44,6 +46,7 @@ def test_recording_migrates_version_one(tmp_path):
             (run,),
         )
 
+    path.chmod(0o600)
     with pytest.raises(storage.StorageError, match="schema differs"):
         with storage.open_history(path):
             pass
@@ -153,6 +156,7 @@ def test_corrupt_or_unrelated_database_is_unchanged(tmp_path, corrupt):
     else:
         with closing(sqlite3.connect(path)) as db, db:
             db.execute("CREATE TABLE unrelated(item)")
+    path.chmod(0o600)
     original = path.read_bytes()
     with pytest.raises(storage.StorageError, match="corrupt|another application"):
         with storage.open_history(path, write=True, create=True):
@@ -208,3 +212,62 @@ def test_stale_prune_plan_aborts(tmp_path):
         storage.prune(db, plan)
         with pytest.raises(storage.StorageError, match="fresh prune preview"):
             storage.prune(db, plan)
+
+
+def test_prune_rejects_replaced_database_with_same_counts(tmp_path):
+    approved, replacement = (
+        tmp_path / name for name in ("approved.sqlite3", "replacement.sqlite3")
+    )
+    for path in (approved, replacement):
+        with storage.open_history(path, write=True, create=True) as db:
+            record(db, 100, endpoint())
+    with storage.open_history(approved) as db:
+        plan = storage.preview_prune(db, 200)
+        identity = storage.file_identity(approved)
+    os.replace(replacement, approved)
+    with storage.open_history(approved) as db:
+        assert storage.preview_prune(db, 200) == plan
+    with pytest.raises(storage.StorageError, match="changed after the preview"):
+        with storage.open_history(approved, write=True, expected_identity=identity):
+            pytest.fail("replacement database reached the write path")
+    with storage.open_history(approved) as db:
+        assert storage.database_status(db)["observations"] == 1
+
+
+@pytest.mark.parametrize("suffix", ["", "-journal", "-wal", "-shm"])
+def test_history_rejects_hardlinked_files(tmp_path, suffix):
+    path = tmp_path / "db.sqlite3"
+    with storage.open_history(path, write=True, create=True):
+        pass
+    unrelated = tmp_path / "sentinel"
+    unrelated.write_bytes(b"synthetic data")
+    unrelated.chmod(0o600)
+    linked = path.with_name(path.name + suffix)
+    if not suffix:
+        path.unlink()
+    os.link(unrelated, linked)
+    with pytest.raises(storage.StorageError, match="regular, unlinked"):
+        with storage.open_history(path, write=True, create=True):
+            pytest.fail("linked file reached SQLite")
+    assert unrelated.read_bytes() == b"synthetic data"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_history_rejects_existing_nonprivate_directory(tmp_path):
+    directory = tmp_path / "shared"
+    directory.mkdir(mode=0o755)
+    path = directory / "history.sqlite3"
+    with pytest.raises(storage.StorageError, match="be private"):
+        with storage.open_history(path, create=True, write=True):
+            pytest.fail("history creation reached nonprivate directory")
+    assert not path.exists()
+
+
+def test_mapped_ipv6_dotted_history_identity_is_reused(tmp_path):
+    path = tmp_path / "history.sqlite3"
+    row = replace(endpoint(), family=socket.AF_INET6, address="::ffff:127.0.0.1")
+    with storage.open_history(path, write=True, create=True) as db:
+        record(db, FakeClock.wall, row)
+        record(db, FakeClock.wall + 1, replace(row, address="::ffff:7f00:1"))
+        (history,) = storage.summaries(db, 0, row.port)
+        assert history["samples"] == 2
