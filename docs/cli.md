@@ -13,6 +13,7 @@ Use `portsweep COMMAND --help` for arguments and defaults. All long options requ
 | `docker [--port HOSTPORT] [--project NAME] [--compact] [--json]` | List reported published mappings from approved local Docker. |
 | `doctor` | Socket collection, metadata capabilities, and local history location. |
 | `watch [--interval SECONDS] [--duration SECONDS] [--port PORT] [--tcp or --udp] [--non-loopback] [--record]` | Foreground samples. Two seconds by default. Only `--record` stores observations. |
+| `top [--refresh SECONDS] [--no-color]` | Open the optional keyboard dashboard. Refreshes every four seconds by default. Accepts whole seconds from 2 through 120. |
 | `history [--port PORT] [--days DAYS]` | Recorded evidence. Seven-day default. |
 | `storage status` | History location, size, schema, and counts. |
 | `storage prune --days DAYS [--dry-run or --yes]` | Preview removal and require an interactive confirmation or the exact `--yes` flag. |

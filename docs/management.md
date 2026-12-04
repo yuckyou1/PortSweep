@@ -60,3 +60,8 @@ After authorization, PortSweep checks the still-open handle, repeats the socket 
 After sending the action, PortSweep waits for exit and takes a fresh socket snapshot. It distinguishes observed release, remaining bindings, apparent restarts, insufficient visibility, and timeouts. Port ownership is a point-in-time observation. PortSweep never probes or binds to a released port as part of verification.
 
 Exit codes are 0 for observed release, preview, or explicit cancellation, 1 for refusals or incomplete verification, 2 for invalid arguments, and 130 for interruption. Process management retains no action log and leaves monitoring history intact.
+## Dashboard preview and authorization
+
+`top` exposes the existing single-process management engine. The impact worker obtains a fresh plan and checks the real pinned backend briefly, then closes that handle before presenting the dialog. A preview expires after 35 seconds. A completed refresh revalidates ownership and invalidates changed or missing targets. F5 closes the dialog and refreshes the inventory. The UI keeps automatic refresh paused during confirmation and action.
+
+After an exact `yes` and explicit **Terminate** activation, an action worker pins the previewed identity again and runs the same protection, fresh ownership, impact, termination, and outcome checks as the CLI. A final cancellation and expiry check precedes the signal. The dashboard supplies the default non-forced operation. Search, row clicks, Enter in the input, and the `k` key do not authorize a signal. Quit and interrupt wait for an authorized action's outcome. [Dashboard controls](dashboard.md#preview-a-process-action)

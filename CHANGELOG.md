@@ -2,6 +2,8 @@
 
 ## 0.2.0.dev0 — development
 
+- Add `portsweep top` with the optional `tui` extra. Search and filter grouped processes, open project and Docker context on demand, compare named snapshots, and preview one verified process's impact through the existing management path.
+
 - Capture, list, inspect, and explicitly delete named local snapshots in the existing SQLite database. New saves upgrade legacy storage while preserving recorded watch history.
 - Compare saved snapshots with current or saved inventories. Highlight exact binding observations, verified ownership changes, and supported binding transitions with coverage limits and redacted JSON.
 

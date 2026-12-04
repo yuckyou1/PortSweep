@@ -80,6 +80,13 @@ def group_processes(endpoints: list[Endpoint]) -> list[ProcessGroup]:
     ]
 
 
+def ordered_groups(endpoints, order):
+    groups = group_processes(endpoints)
+    if order == "endpoints":
+        groups.sort(key=lambda group: len(group.endpoints), reverse=True)
+    return groups
+
+
 @dataclass(frozen=True, slots=True)
 class ScanSummary:
     observed: int

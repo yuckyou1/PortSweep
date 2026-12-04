@@ -232,6 +232,14 @@ def _parser() -> argparse.ArgumentParser:
         "--no-color", action="store_true", help="disable terminal colors"
     )
     commands = parser.add_subparsers(dest="command")
+    top = commands.add_parser("top", help="open the interactive workstation dashboard")
+    top.add_argument(
+        "--refresh",
+        type=_bounded(2, 120),
+        default=4,
+        metavar="SECONDS",
+        help="seconds between refreshes, 2 to 120 (default 4)",
+    )
     scan = commands.add_parser("scan", help="list local TCP listeners and UDP bindings")
     check = commands.add_parser("check", help="passively check local development ports")
     check.add_argument("ports", nargs="+", type=_watch_port, metavar="PORT")
@@ -453,6 +461,7 @@ def _parser() -> argparse.ArgumentParser:
         "--compact", action="store_true", help="use one line per change"
     )
     for command in (
+        top,
         scan,
         check,
         free,
@@ -547,6 +556,32 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _top(stdout, stderr, args):
+    try:
+        from portsweep.dashboard import Dashboard
+    except ModuleNotFoundError as exc:
+        if exc.name != "textual":
+            raise
+        stderr.print(
+            'Dashboard requires the optional TUI extra. Install this development checkout with python -m pip install ".[tui]".'
+        )
+        return 1
+    if not output.interactive_terminal(stdout):
+        stderr.print(
+            "The dashboard needs an interactive terminal. For redirected output, use portsweep scan."
+        )
+        return 1
+    try:
+        status = Dashboard(
+            version("portsweep"),
+            interval=args.refresh,
+            monochrome=args.no_color or "NO_COLOR" in os.environ,
+        ).run()
+    except KeyboardInterrupt:
+        return 130
+    return status or 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
@@ -592,6 +627,8 @@ def main(argv: list[str] | None = None) -> int:
         return output
 
     stdout = console()
+    if args.command == "top":
+        return _top(stdout, console(stderr=True), args)
     if args.command in ("snapshot", "diff"):
         from portsweep import snapshot_cli
 

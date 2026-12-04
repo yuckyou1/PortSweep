@@ -12,7 +12,7 @@
 
 When a dev server says “address already in use,” PortSweep shows what is listening, where it is bound, and which process owns it. Record sampled activity locally, then review the evidence and preview the impact before authorizing cleanup. PortSweep reads local OS tables without network probes.
 
-> This branch contains v0.2.0 development work. The installation commands below fetch the stable v0.1.0 release. [Install from source](#install-from-source) to try grouped scans, port preflight, project and Docker context, and named snapshots.
+> This branch contains v0.2.0 development work. The installation commands below fetch the stable v0.1.0 release. [Install from source](#install-from-source) to try grouped scans, port preflight, project and Docker context, named snapshots, and the optional dashboard.
 
 ## Install
 
@@ -87,6 +87,17 @@ portsweep snapshot list
 ```
 
 Save a baseline before starting a development stack, then compare it with a fresh inventory. The diff reports newly observed bindings, changes in verified process instances, and possible binding transitions. Limited visibility qualifies missing bindings. Named snapshots stay in local SQLite, and JSON omits local identifiers. [Snapshot and diff workflows](examples/network-changes.md)
+
+### Use the workstation dashboard
+
+From the development checkout, install the dashboard extra and open `top` in an interactive terminal.
+
+```console
+python -m pip install ".[tui]"
+portsweep top
+```
+
+Search by name, PID, or port. Inspect project markers, local Docker mappings, and saved-state changes from the keyboard. The impact preview requires a fresh verified process and explicit authorization. [Dashboard usage and shortcuts](docs/dashboard.md)
 
 ## Observe, review, and export
 

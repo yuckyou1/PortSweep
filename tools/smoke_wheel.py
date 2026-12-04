@@ -13,7 +13,7 @@ from pathlib import Path
 PIP_VERSION = "26.3"
 
 
-def smoke(wheel: Path, wheelhouse: Path | None) -> None:
+def smoke(wheel: Path, wheelhouse: Path | None, *, tui=False) -> None:
     with tempfile.TemporaryDirectory(prefix="portsweep-smoke-") as directory:
         root = Path(directory).resolve()
         environment = root / "venv"
@@ -37,7 +37,8 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
             NO_COLOR="1",
             COLUMNS="110",
         )
-        for item in (f"pip=={PIP_VERSION}", str(wheel)):
+        package = f"{wheel}[tui]" if tui else str(wheel)
+        for item in (f"pip=={PIP_VERSION}", package):
             subprocess.run(
                 [
                     python,
@@ -79,6 +80,7 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
             "inspect",
             "projects",
             "docker",
+            "top",
             "doctor",
             "watch",
             "history",
@@ -94,6 +96,31 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
         assert run(launcher, "--version") == run(
             python, "-I", "-m", "portsweep", "--version"
         )
+        run(launcher, "top", "--no-color", expected=1)
+        if tui:
+            run(
+                python,
+                "-I",
+                "-c",
+                """
+import asyncio
+from portsweep.dashboard import Dashboard
+
+async def smoke():
+    app = Dashboard('smoke', interval=120, monochrome=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.press('question_mark', 'escape', 'q')
+
+asyncio.run(smoke())
+""",
+            )
+        else:
+            run(
+                python,
+                "-I",
+                "-c",
+                "import importlib.util; assert importlib.util.find_spec('textual') is None",
+            )
         run(
             python,
             "-I",
@@ -236,10 +263,19 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheel", type=Path)
     parser.add_argument("--wheelhouse", type=Path)
+    parser.add_argument(
+        "--tui",
+        action="store_true",
+        help="install and smoke-test the optional dashboard extra",
+    )
     args = parser.parse_args()
     wheels = (
         [args.wheel] if args.wheel else sorted(Path("dist").glob("portsweep-*.whl"))
     )
     if len(wheels) != 1:
         parser.error("Build one wheel in dist or pass --wheel explicitly.")
-    smoke(wheels[0].resolve(), args.wheelhouse.resolve() if args.wheelhouse else None)
+    smoke(
+        wheels[0].resolve(),
+        args.wheelhouse.resolve() if args.wheelhouse else None,
+        tui=args.tui,
+    )

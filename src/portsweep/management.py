@@ -187,6 +187,22 @@ def prepare(
     return Plan(target, requests, affected, owners, inventory.observed)
 
 
+def protected_program(target, affected):
+    names = {
+        PureWindowsPath(value).name.casefold().removesuffix(".exe")
+        for value in (target.name, target.executable)
+        if value
+    }
+    return (
+        bool(names & PROTECTED_NAMES)
+        or is_docker_infrastructure(target.name, target.executable)
+        or any(
+            hint is not None and hint.label in PROTECTED_HINTS
+            for hint in map(identify_service, affected)
+        )
+    )
+
+
 def _check_local_protections(plan):
     target = plan.target
     if target.pid == os.getpid():
@@ -203,18 +219,7 @@ def _check_local_protections(plan):
         raise ActionError(
             "Required process name or executable metadata is unavailable."
         )
-    names = {
-        PureWindowsPath(value).name.casefold().removesuffix(".exe")
-        for value in (target.name, target.executable)
-    }
-    if (
-        names & PROTECTED_NAMES
-        or is_docker_infrastructure(target.name, target.executable)
-        or any(
-            hint is not None and hint.label in PROTECTED_HINTS
-            for hint in map(identify_service, plan.affected)
-        )
-    ):
+    if protected_program(target, plan.affected):
         raise ActionError(
             "The process is recognized as a protected or shared infrastructure program."
         )
@@ -256,12 +261,8 @@ def pin(plan):
         ) from exc
 
 
-def execute(plan, handle, *, force, timeout, on_sent=None) -> Outcome:
-    """Invoke only after explicit authorization. Re-check the entire approved footprint."""
-    started = time.monotonic()
-    if handle.wait(0):
-        raise AlreadyExited("The selected process already exited. No action taken.")
-    fresh = snapshot()
+def revalidate(plan, fresh):
+    """Compare the entire approved footprint with newly observed ownership."""
     if any(
         row.pid == plan.target.pid
         and row.process
@@ -274,10 +275,6 @@ def execute(plan, handle, *, force, timeout, on_sent=None) -> Outcome:
     try:
         current = prepare(fresh, plan.requested, plan.target.pid)
     except ActionError as exc:
-        if handle.wait(0):
-            raise AlreadyExited(
-                "The selected process already exited. No action taken."
-            ) from exc
         raise ActionError(
             f"Pre-action verification failed. No action taken. {exc}"
         ) from exc
@@ -294,8 +291,29 @@ def execute(plan, handle, *, force, timeout, on_sent=None) -> Outcome:
         raise ActionError(
             "Endpoint ownership or impact changed. No action taken. Review and authorize again."
         )
+    return current
+
+
+def execute(
+    plan, handle, *, force, timeout, on_sent=None, before_signal=None
+) -> Outcome:
+    """Invoke only after explicit authorization. Re-check the entire approved footprint."""
+    started = time.monotonic()
+    if handle.wait(0):
+        raise AlreadyExited("The selected process already exited. No action taken.")
+    fresh = snapshot()
+    try:
+        current = revalidate(plan, fresh)
+    except ActionError as exc:
+        if handle.wait(0):
+            raise AlreadyExited(
+                "The selected process already exited. No action taken."
+            ) from exc
+        raise
     _check_local_protections(current)
     handle.verify()
+    if before_signal is not None:
+        before_signal()
     handle.terminate(force)
     verifying = time.monotonic()
     if on_sent is not None:

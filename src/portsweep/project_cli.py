@@ -90,16 +90,7 @@ def _show_group(console, rows, summary, observed, *, compact, show_paths):
         console.print(Text(f"  Marker evidence: {', '.join(first.markers)}"))
 
 
-def run(console, stderr, args):
-    try:
-        attributor = Attributor(args.path)
-    except OSError:
-        stderr.print(
-            "The selected project root is unavailable or cannot be verified as local."
-        )
-        return 1
-    inventory = collect(port=args.port, details=False)
-    rows = ScanFilters(process=args.process).select(inventory)
+def group_associations(rows, attributor):
     buckets = defaultdict(list)
     for group in group_processes(rows):
         context = attributor.attribute(group.process)
@@ -112,6 +103,20 @@ def run(console, stderr, args):
             (item[0][0][1].name or "").casefold(),
         )
     )
+    return groups
+
+
+def run(console, stderr, args):
+    try:
+        attributor = Attributor(args.path)
+    except OSError:
+        stderr.print(
+            "The selected project root is unavailable or cannot be verified as local."
+        )
+        return 1
+    inventory = collect(port=args.port, details=False)
+    rows = ScanFilters(process=args.process).select(inventory)
+    groups = group_associations(rows, attributor)
     if args.sort == "memory":
         groups.sort(
             key=lambda item: (

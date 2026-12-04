@@ -10,7 +10,7 @@ from rich.table import Table
 from rich.text import Text
 
 from portsweep.inventory import Endpoint, Inventory, Scope
-from portsweep.inventory_view import ProcessGroup, ScanSummary, group_processes
+from portsweep.inventory_view import ProcessGroup, ScanSummary, ordered_groups
 from portsweep.services import identify_service
 
 ACCENT = "bold cyan"
@@ -187,9 +187,7 @@ def scan(
     if not endpoints:
         console.print("No visible endpoints match.")
     elif grouped:
-        groups = group_processes(endpoints)
-        if order == "endpoints":
-            groups.sort(key=lambda group: len(group.endpoints), reverse=True)
+        groups = ordered_groups(endpoints, order)
         has_hidden = False
         for group in groups:
             has_hidden |= _process_group(
