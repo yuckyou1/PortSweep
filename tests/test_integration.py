@@ -79,3 +79,34 @@ def test_live_wildcard_udp_binding(passive_collection):
             row.pid == os.getpid() and row.scope == Scope.WILDCARD
             for row in result.endpoints
         )
+
+
+def test_live_grouped_scan_shows_own_tcp_and_udp(
+    passive_collection, capsys, monkeypatch
+):
+    if sys.platform == "darwin" and collect(probe=True).coverage == "Denied":
+        pytest.skip("macOS denies unprivileged psutil system-wide enumeration")
+    monkeypatch.setenv("COLUMNS", "112")
+    with socket.socket() as tcp, socket.socket(type=socket.SOCK_DGRAM) as udp:
+        tcp.bind(("127.0.0.1", 0))
+        tcp.listen()
+        udp.bind(("127.0.0.1", 0))
+        pid = os.getpid()
+        assert (
+            main(
+                [
+                    "scan",
+                    "--group",
+                    "process",
+                    "--pid",
+                    str(pid),
+                    "--no-color",
+                ]
+            )
+            == 0
+        )
+        output = capsys.readouterr().out
+        assert f"PID {pid} / 2 endpoints" in output
+        assert f"TCP 127.0.0.1:{tcp.getsockname()[1]}" in output
+        assert f"UDP 127.0.0.1:{udp.getsockname()[1]}" in output
+        assert "(1/1 processes)" in output

@@ -1,6 +1,6 @@
 # v0.2.0 backlog
 
-These are candidates for the next release. Feedback from v0.1.0 will help set the order.
+Phase A on `develop/v0.2.0` adds process-grouped inventory, compact output, and developer filters. Phase B will build passive port preflight and guided conflict resolution on that inventory. Project and container attribution, network-state snapshots, and the dashboard follow after those workflows are verified.
 
 | Priority | Work | Completion check |
 | --- | --- | --- |

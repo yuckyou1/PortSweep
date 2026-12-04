@@ -69,9 +69,11 @@ Review candidates indicate a service worth manual review. Uptime, binding scope 
 
 ## Commands
 
+Phase A scan separates collection, selection, and rendering. One socket inventory supplies the observed count and coverage. `ScanFilters` selects matching rows, and `ProcessGroup` aggregates verified PID and creation-time pairs. Rendering and RSS aggregation use the matching subset. Simple scans request names and RSS without fetching executable paths or account names. Grouped and development views use the collector’s existing detailed metadata for service hints. These views make no network requests, persist no results, and do not feed filters into management authorization.
+
 | Command | Behavior |
 | --- | --- |
-| `scan [--tcp or --udp] [--non-loopback] [--sort port, memory, or uptime]` | Point-in-time inventory. |
+| `scan [--group endpoint or process] [--compact] [filters]` | Point-in-time inventory with matching and full observed counts. |
 | `inspect PORT[/tcp or /udp]` | Show matching visible endpoints and process details. |
 | `doctor` | Report collector and storage capabilities. |
 | `watch [--interval SECONDS] [--duration SECONDS] [--port PORT] [--tcp or --udp] [--non-loopback] [--record]` | Foreground polling, two seconds by default. Recording is opt-in. |

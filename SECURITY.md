@@ -1,6 +1,6 @@
 # Security
 
-PortSweep 0.1.0 is a release candidate. Public release support starts with a published release.
+PortSweep 0.1.0 is the published stable release. The `develop/v0.2.0` branch contains pre-release work.
 
 Report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/yuckyou1/PortSweep/security/advisories/new) when enabled. If the form is unavailable, ask the maintainers for a private contact channel through a public issue containing only that request.
 
@@ -13,6 +13,8 @@ History opens regular local files in a private directory on Unix. It rejects lin
 Reports redact local addresses, PIDs, process names, and process creation timestamps by default. Usernames, executable paths, peer addresses, process arguments, and packet payloads are excluded even when local identifiers are enabled. Reports can still reveal ports, timings, and resource usage. Keep exports private as appropriate. CSV text is guarded against spreadsheet formulas, and terminal views escape control characters.
 
 PortSweep reads native process name and executable metadata without psutil's command-line fallback. Unavailable native fields stay unavailable.
+
+Grouped scan is read-only. It uses verified PID and creation time for its groups, with separate entries for unresolved owners. Process name, RSS, and development filters require verified process evidence. A numeric PID returned by the OS can still match the display filter when identity verification fails. The resulting view provides no authorization for process management.
 
 Process termination is isolated to `kill` and interactive `cleanup`. A current local endpoint, an unambiguous selected owner, and a stable process handle are required. Checks cover PortSweep itself, its ancestors, OS protection and ownership, service ownership, and known shared infrastructure. These checks cannot establish application dependencies or guarantee service classification. Windows termination may cause immediate data loss. The action is abandoned if revalidation changes the authorized identity or footprint. A post-action socket snapshot confirms only what is visible at that time.
 

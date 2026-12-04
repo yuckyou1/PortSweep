@@ -10,7 +10,7 @@ from shutil import get_terminal_size
 from rich.console import Console
 
 from portsweep import diagnostics, output
-from portsweep.inventory import Scope, collect, sort_endpoints
+from portsweep.inventory import collect, sort_endpoints
 from portsweep.monitor import DEFAULT_INTERVAL
 
 
@@ -105,6 +105,23 @@ def _termination_timeout(value):
     if timeout > 3600:
         raise argparse.ArgumentTypeError("timeout must be at most 3600 seconds")
     return timeout
+
+
+def _process_term(value: str) -> str:
+    term = value.strip()
+    if not term:
+        raise argparse.ArgumentTypeError("use a nonempty process name")
+    return term
+
+
+def _minimum_rss(value: str) -> int:
+    try:
+        amount = float(value) * 2**20
+    except ValueError:
+        amount = math.nan
+    if not math.isfinite(amount) or amount < 0:
+        raise argparse.ArgumentTypeError("use a finite, nonnegative number of MiB")
+    return math.ceil(amount)
 
 
 def _bounded(minimum, maximum):
@@ -291,10 +308,38 @@ def _parser() -> argparse.ArgumentParser:
     for command in (scan, watch):
         _protocol_filters(command)
     scan.add_argument(
+        "--group",
+        choices=("endpoint", "process"),
+        default="endpoint",
+        help="show each binding (default) or group by verified process instance",
+    )
+    scan.add_argument("--compact", action="store_true", help="use a denser layout")
+    scan.add_argument(
+        "--process",
+        type=_process_term,
+        metavar="NAME",
+        help="match part of a verified process name, ignoring case",
+    )
+    scan.add_argument(
+        "--pid", type=_bounded(1, 4294967295), help="match an observed PID"
+    )
+    scan.add_argument("--port", type=_watch_port, help="match one local port")
+    scan.add_argument(
+        "--min-memory",
+        type=_minimum_rss,
+        metavar="MIB",
+        help="require known process RSS of at least this many MiB",
+    )
+    scan.add_argument(
+        "--dev",
+        action="store_true",
+        help="match verified runtime names on conventional development TCP ports",
+    )
+    scan.add_argument(
         "--sort",
-        choices=("port", "memory", "uptime"),
+        choices=("port", "name", "pid", "memory", "uptime", "endpoints"),
         default="port",
-        help="sort by port, or highest memory or longest uptime first",
+        help="sort by port, name, PID, descending RSS or uptime, or group size",
     )
     inspect.add_argument("endpoint", type=_port, metavar="PORT[/tcp|/udp]")
     watch.add_argument("--port", type=_watch_port, help="show a single local port")
@@ -333,6 +378,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return 0
+    if args.command == "scan" and args.sort == "endpoints" and args.group != "process":
+        parser.error("scan --sort endpoints requires --group process")
 
     def console(**kwargs) -> Console:
         colorless = args.no_color or "NO_COLOR" in os.environ
@@ -400,7 +447,8 @@ def main(argv: list[str] | None = None) -> int:
         port, protocol = args.endpoint
         inventory = collect(protocol=protocol, port=port)
     else:
-        inventory = collect(protocol=args.protocol)
+        # Full observed counts come from the same collection as the matched rows.
+        inventory = collect(details=args.dev or args.group == "process")
     if not inventory.usable:
         console(stderr=True).print(
             "Socket inventory unavailable. Run portsweep doctor for details."
@@ -408,14 +456,27 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.command == "scan":
-        endpoints = inventory.endpoints
-        if args.non_loopback:
-            endpoints = tuple(
-                row
-                for row in endpoints
-                if row.scope in (Scope.WILDCARD, Scope.SPECIFIC)
-            )
-        output.scan(stdout, sort_endpoints(endpoints, args.sort), inventory, args.sort)
+        from portsweep.inventory_view import ScanFilters
+
+        filters = ScanFilters(
+            protocol=args.protocol,
+            non_loopback=args.non_loopback,
+            process=args.process,
+            pid=args.pid,
+            port=args.port,
+            minimum_rss=args.min_memory,
+            development=args.dev,
+        )
+        order = "port" if args.sort == "endpoints" else args.sort
+        endpoints = sort_endpoints(filters.select(inventory), order)
+        output.scan(
+            stdout,
+            endpoints,
+            inventory,
+            args.sort,
+            compact=args.compact,
+            grouped=args.group == "process",
+        )
     else:
         output.inspect(stdout, port, protocol, inventory)
     return 0

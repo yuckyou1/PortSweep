@@ -31,12 +31,14 @@ SERVICES = {
 
 PYTHON_PORTS = {5000, 8000, 8080, 8888}
 PYTHON_NAME = re.compile(r"python(?:[0-9]+(?:\.[0-9]+)*)?w?$")
+DEVELOPMENT_RUNTIMES = {"node", "nodejs", "java", "javaw"}
 
 
 @dataclass(frozen=True, slots=True)
 class ServiceHint:
     label: str
     evidence: str
+    development_candidate: bool = False
 
 
 def identify_service(endpoint: Endpoint) -> ServiceHint | None:
@@ -49,7 +51,8 @@ def identify_service(endpoint: Endpoint) -> ServiceHint | None:
             continue
         basename = PureWindowsPath(raw).name
         executable = basename.casefold().removesuffix(".exe")
-        if PYTHON_NAME.fullmatch(executable):
+        is_python = bool(PYTHON_NAME.fullmatch(executable))
+        if is_python:
             conventional = endpoint.protocol == "tcp" and endpoint.port in PYTHON_PORTS
             label = (
                 "Possible Python development server"
@@ -62,7 +65,11 @@ def identify_service(endpoint: Endpoint) -> ServiceHint | None:
         if service:
             label, ports = service
             evidence = f"{field} {basename}"
-            if endpoint.protocol == "tcp" and endpoint.port in ports:
+            conventional = endpoint.protocol == "tcp" and endpoint.port in ports
+            if conventional:
                 evidence += f" and conventional TCP port {endpoint.port}"
-            return ServiceHint(label, evidence)
+            development = conventional and (
+                is_python or executable in DEVELOPMENT_RUNTIMES
+            )
+            return ServiceHint(label, evidence, development)
     return None

@@ -329,6 +329,11 @@ def sort_endpoints(endpoints, order="port") -> list[Endpoint]:
         if order == "port":
             return base
         process = endpoint.process
+        if order == "name":
+            name = process.name.casefold() if process and process.name else None
+            return (name is None, name or "", *base)
+        if order == "pid":
+            return (endpoint.pid is None, endpoint.pid or 0, *base)
         metric = None
         if process:
             metric = process.rss if order == "memory" else -process.created

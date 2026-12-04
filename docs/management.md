@@ -2,6 +2,8 @@
 
 PortSweep separates process management from its inspection and monitoring commands. `kill` acts on a verified current local owner of a particular port. `cleanup` uses review findings to show candidates and requires an independent selection and authorization.
 
+A grouped or filtered scan is a preview of observed inventory. An observed PID in that view may be unresolved or change between commands. Management collects and verifies its own current identity and affected endpoints before acting.
+
 ## Kill
 
 ```text

@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.1.0 — release candidate
+## 0.2.0.dev0 — development
+
+- Add compact and process-grouped scan views with PID and creation-time identity, bounded endpoint previews, service hints, and deduplicated RSS totals.
+- Filter observed bindings by process name, PID, port, minimum RSS, and development runtime evidence. Add name, PID, and grouped endpoint-count sorting.
+- Show the total observed endpoint count alongside filtered counts and preserve coverage and unresolved ownership in every layout.
+
+## 0.1.0 — released
 
 - Require exact flags for process and storage authorization, bind pruning to the previewed database, and reject unsafe history and Windows export paths.
 - Preserve mapped IPv6 evidence across Python patch versions and keep redirected watch output free of cursor controls.

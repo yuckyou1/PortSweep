@@ -2,6 +2,7 @@
 
 import sys
 import unicodedata
+from collections import Counter
 from datetime import UTC, datetime
 
 from rich.console import Console
@@ -9,6 +10,7 @@ from rich.table import Table
 from rich.text import Text
 
 from portsweep.inventory import Endpoint, Inventory, Scope
+from portsweep.inventory_view import ProcessGroup, ScanSummary, group_processes
 from portsweep.services import identify_service
 
 ACCENT = "bold cyan"
@@ -69,13 +71,19 @@ def _notes(console: Console, inventory: Inventory) -> None:
 
 
 def _table(
-    console: Console, endpoints: list[Endpoint], observed: float, order: str
+    console: Console,
+    endpoints: list[Endpoint],
+    observed: float,
+    order: str,
+    *,
+    compact: bool,
 ) -> None:
-    wide = console.width >= 93
+    wide = not compact and console.width >= 93
     show_memory = wide or order == "memory"
     show_uptime = wide or order == "uptime"
     table = Table(box=None, padding=(0, 1), pad_edge=False, header_style=ACCENT)
-    table.add_column("Proto", no_wrap=True)
+    if not compact:
+        table.add_column("Proto", no_wrap=True)
     table.add_column("Local address" if wide else "Local endpoint", overflow="fold")
     if wide:
         table.add_column("Port", justify="right", no_wrap=True)
@@ -88,13 +96,22 @@ def _table(
     table.add_column("Binding", overflow="fold")
     for row in endpoints:
         process = row.process
-        values = [row.protocol.upper(), literal(row.address) if wide else _address(row)]
+        name = UNKNOWN
+        if process and process.name:
+            name = literal(process.name)
+        elif compact and process is None:
+            name = str(row.owner.status)
+        values = (
+            [_binding(row)]
+            if compact
+            else [row.protocol.upper(), literal(row.address) if wide else _address(row)]
+        )
         if wide:
             values.append(str(row.port))
         values.extend(
             (
                 str(row.pid) if row.pid is not None else UNKNOWN,
-                literal(process.name) if process and process.name else UNKNOWN,
+                name,
             )
         )
         if show_memory:
@@ -106,15 +123,86 @@ def _table(
     console.print(table)
 
 
+def _group_ports(protocol: str, endpoints: tuple[Endpoint, ...]) -> str:
+    ports = sorted({row.port for row in endpoints if row.protocol == protocol})
+    if not ports:
+        return ""
+    preview = ", ".join(map(str, ports[:4]))
+    tail = f" +{len(ports) - 4} more ports" if len(ports) > 4 else ""
+    return f"{protocol.upper()} {preview}{tail}"
+
+
+def _binding(row: Endpoint) -> str:
+    return f"{row.protocol.upper()} {_address(row)}"
+
+
+def _process_group(
+    console: Console, group: ProcessGroup, observed: float, *, compact: bool
+) -> bool:
+    process = group.process
+    rows = group.endpoints
+    if process is None:
+        row = rows[0]
+        pid = f" / observed PID {row.pid}" if row.pid is not None else ""
+        console.print(Text(f"{_binding(row)} / {row.scope} / {row.owner.status}{pid}"))
+        return False
+
+    name = literal(process.name) if process.name else "Name unavailable"
+    stats = f"RSS {memory(process.rss)} / Uptime {uptime(process.uptime(observed))}"
+    console.print(
+        Text(
+            f"{name} / PID {process.pid} / {len(rows)} endpoints / {stats}",
+            style=ACCENT,
+        )
+    )
+    scopes = Counter(row.scope for row in rows)
+    scope_text = ", ".join(
+        f"{scope} {scopes[scope]}" for scope in Scope if scopes[scope]
+    )
+    ports = " / ".join(
+        value for proto in ("tcp", "udp") if (value := _group_ports(proto, rows))
+    )
+    console.print(Text(f"  Ports: {ports} / Scope: {scope_text}"))
+    labels = sorted({hint.label for row in rows if (hint := identify_service(row))})
+    if labels:
+        console.print(Text(f"  Service hints: {', '.join(labels)}"))
+    limit = 1 if compact else 3
+    preview = ", ".join(_binding(row) for row in rows[:limit])
+    hidden = len(rows) - limit
+    suffix = f", +{hidden} more" if hidden > 0 else ""
+    console.print(Text(f"  Bindings: {preview}{suffix}"))
+    return hidden > 0
+
+
 def scan(
-    console: Console, endpoints: list[Endpoint], inventory: Inventory, order: str
+    console: Console,
+    endpoints: list[Endpoint],
+    inventory: Inventory,
+    order: str,
+    *,
+    compact: bool = False,
+    grouped: bool = False,
 ) -> None:
     console.print("PortSweep / Local inventory", style=ACCENT)
-    if endpoints and console.width >= 62:
-        _table(console, endpoints, inventory.observed, order)
-    elif endpoints:
+    if not endpoints:
+        console.print("No visible endpoints match.")
+    elif grouped:
+        groups = group_processes(endpoints)
+        if order == "endpoints":
+            groups.sort(key=lambda group: len(group.endpoints), reverse=True)
+        has_hidden = False
+        for group in groups:
+            has_hidden |= _process_group(
+                console, group, inventory.observed, compact=compact
+            )
+        if has_hidden:
+            console.print(
+                "Expand a group in a fresh endpoint view with portsweep scan --pid PID."
+            )
+    elif console.width >= 62:
+        _table(console, endpoints, inventory.observed, order, compact=compact)
+    else:
         for row in endpoints:
-            console.print(Text(f"{row.protocol.upper()}  {_address(row)}"))
             process = (
                 literal(row.process.name)
                 if row.process and row.process.name
@@ -127,35 +215,37 @@ def scan(
             elif order == "uptime":
                 value = row.process.uptime(inventory.observed) if row.process else None
                 detail += f" / Uptime {uptime(value)}"
-            console.print(Text(detail))
-    else:
-        console.print("No visible endpoints match.")
+            if compact:
+                if row.process is None:
+                    detail += f" / {row.owner.status}"
+                console.print(Text(f"{_binding(row)} / {detail.strip()}"))
+            else:
+                console.print(Text(f"{row.protocol.upper()}  {_address(row)}"))
+                console.print(Text(detail))
 
-    tcp = sum(row.protocol == "tcp" for row in endpoints)
-    processes = {
-        (row.process.pid, row.process.created): row.process
-        for row in endpoints
-        if row.process
-    }
-    resolved = sum(row.process is not None for row in endpoints)
-    known = [process.rss for process in processes.values() if process.rss is not None]
-    non_loopback = sum(
-        row.scope in (Scope.WILDCARD, Scope.SPECIFIC) for row in endpoints
-    )
-    wildcard = sum(row.scope == Scope.WILDCARD for row in endpoints)
-    unknown = sum(row.scope == Scope.UNKNOWN for row in endpoints)
+    summary = ScanSummary.from_endpoints(inventory, endpoints)
+    scopes = summary.scopes
+    non_loopback = scopes[Scope.WILDCARD] + scopes[Scope.SPECIFIC]
     console.print()
     console.print(
-        f"TCP listeners: {tcp}  UDP bindings: {len(endpoints) - tcp}  "
-        f"Associated processes: {len(processes)}"
+        f"Observed endpoints: {summary.observed}  Matching endpoints: {summary.matching}"
     )
     console.print(
-        f"Non-loopback: {non_loopback}  Wildcard: {wildcard}  Unknown scope: {unknown}  "
-        f"Unresolved owners: {len(endpoints) - resolved}"
+        f"TCP listeners: {summary.tcp}  UDP bindings: {summary.matching - summary.tcp}  "
+        f"Associated processes: {summary.verified} (verified)"
     )
-    total = memory(sum(known)) if known or not processes else "unavailable"
+    coverage_line = (
+        f"Non-loopback: {non_loopback}  Wildcard: {scopes[Scope.WILDCARD]}  "
+        f"Unknown scope: {scopes[Scope.UNKNOWN]}"
+    )
+    join = "\n" if console.width < 62 else "  "
+    console.print(f"{coverage_line}{join}Unresolved owners: {summary.unresolved}")
     console.print(
-        f"Known associated process RSS: {total} ({len(known)}/{len(processes)} processes)."
+        f"Loopback: {scopes[Scope.LOOPBACK]}  Specific interface: {scopes[Scope.SPECIFIC]}"
+    )
+    total = memory(summary.rss) if summary.rss is not None else "unavailable"
+    console.print(
+        f"Known associated process RSS: {total} ({summary.rss_known}/{summary.verified} processes)."
     )
     if endpoints:
         console.print("RSS covers whole processes and can include shared pages.")

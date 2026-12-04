@@ -6,6 +6,7 @@ import os
 import subprocess
 import tarfile
 import tempfile
+import tomllib
 from pathlib import Path, PurePosixPath
 
 
@@ -56,9 +57,7 @@ def normalize(archive: Path, epoch: int) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "archive", nargs="?", type=Path, default=Path("dist/portsweep-0.1.0.tar.gz")
-    )
+    parser.add_argument("archive", nargs="?", type=Path)
     parser.add_argument("--epoch", type=int)
     args = parser.parse_args()
     epoch = args.epoch
@@ -73,4 +72,9 @@ if __name__ == "__main__":
                 )
             )
         )
-    normalize(args.archive, epoch)
+    archive = args.archive
+    if archive is None:
+        with Path("pyproject.toml").open("rb") as metadata:
+            version = tomllib.load(metadata)["project"]["version"]
+        archive = Path("dist") / f"portsweep-{version}.tar.gz"
+    normalize(archive, epoch)

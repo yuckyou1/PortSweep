@@ -1,4 +1,5 @@
 import socket
+from importlib.metadata import version
 
 import pytest
 
@@ -39,7 +40,7 @@ def mock_inventory(monkeypatch):
         Endpoint("udp", socket.AF_INET6, "::", 65000, 41, Scope.WILDCARD, first_owner),
     )
 
-    def collect(*, protocol=None, port=None):
+    def collect(*, protocol=None, port=None, details=None):
         matching = tuple(
             row
             for row in rows
@@ -62,7 +63,7 @@ def test_version_reports_installed_package(capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["--version"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out.strip() == "portsweep 0.1.0"
+    assert capsys.readouterr().out.strip() == f"portsweep {version('portsweep')}"
 
 
 @pytest.mark.parametrize(
@@ -74,7 +75,7 @@ def test_version_reports_installed_package(capsys):
         ["inspect", "80/http"],
         ["inspect", "::"],
         ["scan", "--tcp", "--udp"],
-        ["scan", "--sort", "name"],
+        ["scan", "--sort", "unknown"],
         ["report"],
     ],
 )

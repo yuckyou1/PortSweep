@@ -2,6 +2,8 @@
 
 `portsweep report {scan,history,idle} --format {json,csv}` uses UTC timestamps with a `Z` suffix and stable field names. JSON writes one document. CSV writes one header, one metadata row even for empty results, then one row per endpoint. Scan and history order by port and stable endpoint fields. Idle also accepts its terminal sort and policy flags.
 
+The v0.2.0 development scan layouts and process filters apply to the terminal `scan` command. `report scan` retains its endpoint-level records, existing filters, and default redaction.
+
 | Document field | Meaning |
 | --- | --- |
 | `schema_version`, `source`, `generated_at` | Version 1, command source, and generation or inventory timestamp. |

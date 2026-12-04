@@ -110,6 +110,22 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
                 listener.listen()
                 port = str(listener.getsockname()[1])
                 assert "Local inventory" in run(launcher, "scan", "--tcp")
+                grouped = run(
+                    launcher,
+                    "scan",
+                    "--group",
+                    "process",
+                    "--compact",
+                    "--pid",
+                    str(os.getpid()),
+                    "--port",
+                    port,
+                    "--tcp",
+                )
+                assert (
+                    f"PID {os.getpid()}" in grouped
+                    and "Matching endpoints: 1" in grouped
+                )
                 assert "Loopback" in run(launcher, "inspect", port)
                 assert "Recording on" in run(
                     launcher,

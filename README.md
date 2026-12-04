@@ -12,6 +12,8 @@
 
 When a dev server says “address already in use,” PortSweep shows what is listening, where it is bound, and which process owns it. Record sampled activity locally, then review the evidence and preview the impact before authorizing cleanup. PortSweep reads local OS tables without network probes.
 
+> This branch contains v0.2.0 development work. The installation commands below fetch the stable v0.1.0 release. [Install from source](#install-from-source) to try the new scan options.
+
 ## Install
 
 Use a current security-patched Python 3.11–3.14.
@@ -42,6 +44,17 @@ portsweep scan --non-loopback
 portsweep inspect 5432/tcp
 portsweep doctor
 ```
+
+On the development branch, group endpoints by verified process instance or narrow the inventory to the bindings relevant to a conflict.
+
+```console
+portsweep scan --group process --compact --sort endpoints
+portsweep scan --process node --tcp --port 3000
+portsweep scan --group process --min-memory 100 --sort memory
+portsweep scan --dev --non-loopback
+```
+
+Group previews show a few bindings and the number omitted. Run a fresh `portsweep scan --pid PID` for all visible bindings with that observed PID. [Scan filters and evidence](docs/cli.md#scan-inventory)
 
 ## Observe, review, and export
 
@@ -95,6 +108,8 @@ Read the [CLI reference](docs/cli.md), [contribution guide](CONTRIBUTING.md), or
 Released under the [MIT License](LICENSE).
 
 ### Install from source
+
+For the new scan options, use the steps below from a local checkout of `develop/v0.2.0`. A fresh clone starts on the stable `main` branch.
 
 ```console
 git clone https://github.com/yuckyou1/PortSweep.git
