@@ -194,13 +194,17 @@ def _endpoint_id(db, session_id: int, row: Endpoint, owners) -> int:
     if (process := row.process) is not None:
         key = (process.pid, process.created)
         if key not in owners:
-            db.execute(
-                "INSERT INTO process_instance(pid, created, name) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
-                (*key, process.name[:256] if process.name else None),
-            )
-            owners[key] = db.execute(
+            existing = db.execute(
                 "SELECT id FROM process_instance WHERE pid=? AND created=?", key
-            ).fetchone()[0]
+            ).fetchone()
+            owners[key] = (
+                existing[0]
+                if existing
+                else db.execute(
+                    "INSERT INTO process_instance(pid, created, name) VALUES (?, ?, ?)",
+                    (*key, process.name[:256] if process.name else None),
+                ).lastrowid
+            )
         process_id = owners[key]
     values = (
         row.protocol,
@@ -212,20 +216,20 @@ def _endpoint_id(db, session_id: int, row: Endpoint, owners) -> int:
         process_id,
         session_id if process_id is None else None,
     )
-    inserted = db.execute(
-        """INSERT INTO endpoint(protocol, family, address, port, scope, pid, process_id,
-                                unresolved_session)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING""",
-        values,
-    )
-    if inserted.rowcount:
-        return inserted.lastrowid
-    return db.execute(
+    existing = db.execute(
         """SELECT id FROM endpoint WHERE protocol=? AND family=? AND address=? AND port=?
            AND coalesce(pid, 0)=coalesce(?, 0) AND coalesce(process_id, 0)=coalesce(?, 0)
            AND coalesce(unresolved_session, 0)=coalesce(?, 0)""",
         (*values[:4], *values[5:]),
-    ).fetchone()[0]
+    ).fetchone()
+    if existing:
+        return existing[0]
+    return db.execute(
+        """INSERT INTO endpoint(protocol, family, address, port, scope, pid, process_id,
+                                unresolved_session)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        values,
+    ).lastrowid
 
 
 def write_sample(db, session_id: int, sample: Sample):
@@ -251,12 +255,12 @@ def write_sample(db, session_id: int, sample: Sample):
                 sample.scope_changes if sample.comparable else None,
             ),
         ).lastrowid
+        # The sample INSERT holds the writer transaction while identities are looked up.
         owners = {}
+        observations = []
         for row in snapshot.endpoints:
             match = sample.activity(row)
-            db.execute(
-                """INSERT INTO observation(sample_id, endpoint_id, owner_status, activity)
-                   VALUES (?, ?, ?, ?)""",
+            observations.append(
                 (
                     sample_id,
                     _endpoint_id(db, session_id, row, owners),
@@ -264,6 +268,11 @@ def write_sample(db, session_id: int, sample: Sample):
                     None if match is None or row.protocol == "udp" else int(match > 0),
                 ),
             )
+        db.executemany(
+            """INSERT INTO observation(sample_id, endpoint_id, owner_status, activity)
+               VALUES (?, ?, ?, ?)""",
+            observations,
+        )
 
 
 def database_status(db):
@@ -280,12 +289,18 @@ def database_status(db):
 
 
 def summaries(db, cutoff: float, port: int | None):
+    port_clause = (
+        "AND o.endpoint_id IN (SELECT id FROM endpoint WHERE port=?)"
+        if port is not None
+        else ""
+    )
+    parameters = (cutoff, port) if port is not None else (cutoff,)
     return db.execute(
-        """WITH selected AS (
+        f"""WITH selected AS (
                SELECT o.endpoint_id, o.activity, o.owner_status, s.session_id, s.slot,
                       s.elapsed, s.utc, s.clock_changed
-               FROM observation o JOIN sample s ON s.id=o.sample_id JOIN endpoint e ON e.id=o.endpoint_id
-               WHERE s.utc >= ? AND (? IS NULL OR e.port=?)
+               FROM observation o JOIN sample s ON s.id=o.sample_id
+               WHERE s.utc >= ? {port_clause}
            ), windows AS (
                SELECT endpoint_id, max(slot)-min(slot)+1 AS slots, max(elapsed)-min(elapsed) AS span
                FROM selected GROUP BY endpoint_id, session_id
@@ -304,7 +319,7 @@ def summaries(db, cutoff: float, port: int | None):
            LEFT JOIN process_instance p ON p.id=e.process_id
            GROUP BY e.id ORDER BY e.port, e.protocol, e.family, e.address, e.pid, p.created,
                                  e.unresolved_session""",
-        (cutoff, port, port),
+        parameters,
     )
 
 
@@ -334,6 +349,46 @@ def coverage_notes(db, cutoff: float):
         "SELECT DISTINCT notes FROM sample WHERE utc >= ? AND notes <> '' ORDER BY notes",
         (cutoff,),
     )
+
+
+def review_history(db, cutoff, now):
+    return db.execute(
+        """WITH totals AS (
+               SELECT o.endpoint_id, min(s.utc) AS first, max(s.utc) AS last,
+                      max(s.id) AS latest_sample, max(CASE WHEN o.activity=1 THEN s.utc END) AS last_hit
+               FROM sample s JOIN observation o ON o.sample_id=s.id
+               WHERE s.utc BETWEEN ? AND ? GROUP BY o.endpoint_id
+           )
+           SELECT e.*, p.created, p.name, t.first, t.last, t.last_hit, s.session_id
+           FROM totals t JOIN sample s ON s.id=t.latest_sample JOIN endpoint e ON e.id=t.endpoint_id
+           LEFT JOIN process_instance p ON p.id=e.process_id
+           ORDER BY e.port, e.protocol, e.family, e.address, e.pid, p.created, e.id""",
+        (cutoff, now),
+    )
+
+
+def review_window(db, record, cutoff):
+    session = record["session_id"]
+    last_hit = record["last_hit"]
+    endpoint = record["id"]
+    start = db.execute(
+        """SELECT s.slot FROM sample s JOIN observation o ON o.sample_id=s.id
+           WHERE s.session_id=? AND o.endpoint_id=? AND s.utc>=?
+             AND (? IS NULL OR s.utc>?) ORDER BY s.slot LIMIT 1""",
+        (session, endpoint, cutoff, last_hit, last_hit),
+    ).fetchone()
+    if start is None:
+        return (), 0
+    trailing = db.execute(
+        "SELECT trailing_gaps FROM session WHERE id=?", (session,)
+    ).fetchone()[0]
+    return db.execute(
+        """SELECT s.slot, s.utc, s.elapsed, s.coverage, s.clock_changed,
+                  o.activity, o.endpoint_id IS NOT NULL AS visible
+           FROM sample s LEFT JOIN observation o ON o.sample_id=s.id AND o.endpoint_id=?
+           WHERE s.session_id=? AND s.slot>=? ORDER BY s.slot""",
+        (endpoint, session, start[0]),
+    ), trailing
 
 
 @dataclass(frozen=True, slots=True)

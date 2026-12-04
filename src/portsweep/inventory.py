@@ -100,6 +100,13 @@ def _read_field(read):
         return None
 
 
+def _native_field(process, field_name):
+    # The public name() and exe() methods can fall back to cmdline().
+    # The native backend exposes these metadata fields without that fallback.
+    read = getattr(getattr(process, "_proc", None), field_name, None)
+    return _read_field(read) if read is not None else None
+
+
 def read_owner(pid: int, observed: float, *, details: bool = True) -> Owner:
     """Read only allowed metadata and verify a fresh instance before attribution."""
     try:
@@ -111,8 +118,8 @@ def read_owner(pid: int, observed: float, *, details: bool = True) -> Owner:
             if created > observed:
                 return Owner(OwnerStatus.CHANGED)
 
-            name = _read_field(process.name)
-            executable = _read_field(process.exe) if details else None
+            name = _native_field(process, "name")
+            executable = _native_field(process, "exe") if details else None
             username = _read_field(process.username) if details else None
             memory = _read_field(process.memory_info)
 
@@ -143,6 +150,7 @@ def collect(
     port: int | None = None,
     probe: bool = False,
     observe_activity: bool = False,
+    details: bool = True,
 ) -> Inventory:
     """Enumerate once and resolve each selected PID once per invocation."""
     observed = time.time()
@@ -215,7 +223,7 @@ def collect(
         if pid not in owners:
             owners[pid] = (
                 read_owner(pid, observed, details=False)
-                if observe_activity
+                if observe_activity or not details
                 else read_owner(pid, observed)
             )
         endpoints[key] = Endpoint(

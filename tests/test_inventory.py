@@ -108,6 +108,7 @@ def test_collect_deduplicates_same_owner_but_preserves_other_owners_and_families
 class FakeProcess:
     def __init__(self, created=100.0):
         self.created = created
+        self._proc = self
 
     def create_time(self):
         return self.created
@@ -133,6 +134,33 @@ def test_missing_metadata_preserves_verified_fields(monkeypatch):
     owner = inventory.read_owner(10, 200.0)
     assert owner.status == OwnerStatus.VERIFIED
     assert owner.process == ProcessInfo(10, 100.0, "postgres", None, None, 2048)
+
+
+@pytest.mark.parametrize("native_available", [True, False])
+def test_name_and_executable_never_use_command_line_fallback(
+    monkeypatch, native_available
+):
+    class Process(FakeProcess):
+        def __init__(self):
+            super().__init__()
+            self._proc = (
+                SimpleNamespace(name=lambda: "native-name", exe=lambda: "native-path")
+                if native_available
+                else None
+            )
+
+        def name(self):
+            pytest.fail("public name wrapper can request process arguments")
+
+        def exe(self):
+            pytest.fail("public executable wrapper can request process arguments")
+
+    monkeypatch.setattr(inventory.psutil, "Process", lambda pid: Process())
+    detail = inventory.read_owner(10, 200.0)
+    assert detail.status == OwnerStatus.VERIFIED
+    assert detail.process.name == ("native-name" if native_available else None)
+    assert detail.process.executable == ("native-path" if native_available else None)
+    assert inventory.read_owner(10, 200.0, details=False).process.executable is None
 
 
 @pytest.mark.parametrize(
