@@ -4,6 +4,7 @@ import argparse
 import math
 import os
 from importlib.metadata import version
+from pathlib import Path
 from shutil import get_terminal_size
 
 from rich.console import Console
@@ -98,6 +99,58 @@ def _protocol_filters(command):
     )
 
 
+def _bounded(minimum, maximum):
+    def parse(value):
+        if (
+            not value.isascii()
+            or not value.isdecimal()
+            or len(value) > len(str(maximum))
+            or not minimum <= int(value) <= maximum
+        ):
+            raise argparse.ArgumentTypeError(
+                f"use a whole number from {minimum} to {maximum}"
+            )
+        return int(value)
+
+    return parse
+
+
+def _review_options(command):
+    from portsweep.review import Policy
+
+    defaults = Policy()
+    command.add_argument("--port", type=_watch_port, help="show one local port")
+    command.add_argument(
+        "--non-loopback",
+        action="store_true",
+        help="show wildcard and specific-interface binds",
+    )
+    command.add_argument(
+        "--days", type=_days, default=7, help="UTC lookback in days (default 7)"
+    )
+    command.add_argument(
+        "--sort", choices=("port", "memory", "uptime", "last-activity"), default="port"
+    )
+    for name, convert, description in (
+        ("min_samples", _bounded(2, 1000000), "minimum eligible samples"),
+        ("min_span", _seconds, "minimum eligible elapsed seconds in one session"),
+        ("min_coverage", _bounded(1, 100), "minimum percentage of eligible slots"),
+        ("max_gap", _bounded(0, 1000000), "maximum consecutive slots without evidence"),
+        ("max_age", _seconds, "maximum age of the latest eligible sample, in seconds"),
+        (
+            "recent_minutes",
+            _bounded(1, 525600),
+            "recent TCP activity window, in minutes",
+        ),
+    ):
+        command.add_argument(
+            "--" + name.replace("_", "-"),
+            type=convert,
+            default=getattr(defaults, name),
+            help=f"{description} (default {getattr(defaults, name):g})",
+        )
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="portsweep",
@@ -124,6 +177,37 @@ def _parser() -> argparse.ArgumentParser:
     history = commands.add_parser(
         "history", help="summarize previously recorded observations"
     )
+    idle = commands.add_parser(
+        "idle", help="review visible services using recorded evidence"
+    )
+    _review_options(idle)
+    idle.add_argument(
+        "--explain",
+        action="store_true",
+        help="show evidence and thresholds for all findings",
+    )
+    report = commands.add_parser("report", help="export redacted JSON or CSV")
+    exports = report.add_subparsers(dest="report_source", required=True)
+    report_scan = exports.add_parser("scan", help="export the current inventory")
+    report_history = exports.add_parser("history", help="export recorded summaries")
+    report_idle = exports.add_parser("idle", help="export service review findings")
+    _protocol_filters(report_scan)
+    for command in (report_scan, report_history):
+        command.add_argument("--port", type=_watch_port, help="show one local port")
+    report_history.add_argument(
+        "--days", type=_days, default=7, help="UTC lookback in days (default 7)"
+    )
+    _review_options(report_idle)
+    for command in (report_scan, report_history, report_idle):
+        command.add_argument("--format", choices=("json", "csv"), default="json")
+        command.add_argument(
+            "--output", type=Path, help="create a new file instead of writing to stdout"
+        )
+        command.add_argument(
+            "--include-local-identifiers",
+            action="store_true",
+            help="include local address, PID, process name and creation time",
+        )
     storage = commands.add_parser(
         "storage", help="review or prune local history storage"
     )
@@ -134,7 +218,21 @@ def _parser() -> argparse.ArgumentParser:
     prune = actions.add_parser(
         "prune", help="preview and explicitly delete older history"
     )
-    for command in (scan, inspect, doctor, watch, history, storage, status, prune):
+    for command in (
+        scan,
+        inspect,
+        doctor,
+        watch,
+        history,
+        storage,
+        status,
+        prune,
+        idle,
+        report,
+        report_scan,
+        report_history,
+        report_idle,
+    ):
         _no_color(command)
     for command in (scan, watch):
         _protocol_filters(command)
@@ -196,6 +294,19 @@ def main(argv: list[str] | None = None) -> int:
         return output
 
     stdout = console()
+    if args.command in ("idle", "report"):
+        from portsweep import review_cli
+        from portsweep.reports import ExportError
+        from portsweep.storage import StorageError
+
+        stderr = console(stderr=True)
+        try:
+            if args.command == "idle":
+                return review_cli.idle(stdout, args)
+            return review_cli.report(stderr, args)
+        except (StorageError, ExportError) as exc:
+            stderr.print(str(exc))
+            return 1
     if args.command in ("watch", "history", "storage"):
         from portsweep import history_cli
         from portsweep.storage import StorageError

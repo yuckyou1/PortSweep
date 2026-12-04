@@ -2,6 +2,9 @@
 
 ## 0.1.0 — local development
 
+- Add conservative `idle` findings with configurable evidence thresholds and an explanation for every classification.
+- Add versioned JSON and spreadsheet-safe CSV reports for inventory, history, and review. Report files use exclusive creation and default redaction.
+- Reduce repeat SQLite identity lookups and batch observation inserts while retaining the per-sample transaction.
 - Add foreground `watch` with optional recording, conservative TCP matches, and coverage and change indicators.
 - Add SQLite-backed `history` plus `storage status` and explicit, previewed `storage prune`.
 - Verify real Windows TCP activity, UDP limitations, restart identity separation, and history across invocations.

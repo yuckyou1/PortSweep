@@ -280,7 +280,8 @@ def history(console, days, port):
             bind = _address(row["address"], row["port"])
             console.print(
                 Text(
-                    f"\n{row['protocol'].upper()} {bind} / {row['scope']}", style=ACCENT
+                    f"\n{literal(row['protocol'].upper())} {bind} / {literal(row['scope'])}",
+                    style=ACCENT,
                 )
             )
             if row["created"] is not None:
@@ -293,8 +294,10 @@ def history(console, days, port):
                 )
             else:
                 console.print(
-                    f"Unverified owner in session {row['unresolved_session']} "
-                    f"({row['owner_statuses']}) / observed PID {row['pid'] or '-'}."
+                    Text(
+                        f"Unverified owner in session {row['unresolved_session']} "
+                        f"({literal(row['owner_statuses'])}) / observed PID {row['pid'] or '-'}."
+                    )
                 )
             console.print(f"First {_utc(row['first'])} / Last {_utc(row['last'])}")
             console.print(

@@ -4,7 +4,8 @@
 
 1. **Phase 1 — Windows inventory.** Delivered local socket discovery, PID-reuse-aware metadata, bind classification, tentative service hints, and the `scan`, `inspect`, and `doctor` commands. Verified standard-user Windows collection using owned sockets. Linux and macOS remain best effort.
 2. **Phase 2 — Monitoring and history.** Add foreground `watch`, conservative TCP attribution, explicit opt-in SQLite recording, `history`, and previewed manual pruning.
-3. **Phase 3 — Review and reporting.** Use observed lifetime, endpoint visibility, positive TCP evidence, and coverage limits to produce explainable review suggestions. Validate the evidence rules in developer sessions and add redacted JSON and CSV reporting. Cross-platform validation and naming checks remain release gates.
+3. **Phase 3 — Review and reporting.** Add verified, single-session review findings and versioned redacted JSON/CSV reports. Developer trials, cross-platform validation and naming checks remain public release gates.
+4. **Phase 4 — Explicit cleanup.** Design separate user-authorized process actions, identity re-verification before execution, and port release verification. Review suggestions alone never authorize an action.
 
 ## Testing strategy
 
@@ -39,17 +40,42 @@ The Windows 11 build 26300 workstation had 16 logical CPUs and 15.7 GiB of RAM, 
 
 Peak working set was 32.23 MiB, with 26.51 MiB RSS before the watch. It used 20.23 CPU-seconds, an average of 16.9% of one logical CPU. The main database grew from 56 KiB to 356 KiB for 9,422 endpoint observations. The measured increase was 300 KiB, or 5 KiB per poll on this workload. Database growth depends on the interval, endpoint count, churn, and index page use. The configured main database cap is 64 MiB.
 
+## Phase 3 before and after
+
+Measured with the same Windows 11 workstation and Python 3.12.3 / psutil 7.2.2 setup as Phase 2. The fixed fixture recorded 160 bindings and 40 verified processes over 50 samples, repeated three times. The live tests each ran for 26 seconds with recording and Rich output directed to a null sink. Visible endpoint counts varied with the host.
+
+| Fixed workload | Before | After |
+| --- | ---: | ---: |
+| Median SQLite sample write, 150 samples | 9.03 ms | 4.14 ms |
+| Median history aggregation, three runs | 21.23 ms | 12.60 ms |
+| SQLite `execute` calls across three profiled steady-state sample writes | 1,683 | 603 plus 3 `executemany` calls |
+
+The storage path now checks for existing identities inside the write transaction, then batches observation inserts. History avoids a redundant endpoint join while retaining the indexed port filter. Per-sample process verification and one socket-table read remain in place.
+
+| Live workload | Before, 2 s | After, 2 s | Before, 5 s | After, 5 s |
+| --- | ---: | ---: | ---: | ---: |
+| Usable samples, zero failures or skips in all runs | 13 | 13 | 6 | 6 |
+| Median visible endpoints | 154 | 158 | 152 | 160 |
+| Median collection | 375 ms | 422 ms | 344 ms | 437.5 ms |
+| Median SQLite write | 7.40 ms | 8.31 ms | 7.29 ms | 8.05 ms |
+| Median rendering | 5.83 ms | 8.20 ms | 6.21 ms | 7.88 ms |
+| Average CPU, fraction of one logical core | 19.0% | 20.4% | 9.0% | 10.2% |
+| Peak working set | 29.16 MiB | 29.68 MiB | 29.23 MiB | 29.68 MiB |
+| Main database growth | 76 KiB | 80 KiB | 44 KiB | 44 KiB |
+
+The fixed workload got faster. The short live runs show no end-to-end improvement, and collection remained the largest measured cost. Five-second polling reduced CPU and database growth with fewer opportunities to observe short connections. The default remains two seconds to preserve observation frequency and existing behavior.
+
 ## Acceptance criteria
 
 - A standard Windows user can discover owned IPv4 and IPv6 TCP listeners and UDP bindings and inspect their associated process details. Missing metadata, disappearing PIDs and duplicate-looking rows produce usable, correctly qualified results.
 - Loopback, wildcard and specific-address IPv4/IPv6 cases render correctly. Non-loopback filtering reports bind scope and makes no external reachability or vulnerability claims. Process memory totals count each verified instance once.
 - A foreground watch with recording disabled leaves no history files. Recorded watches survive reopening with committed observations, coverage and gaps intact. A failed sample supplies no evidence of inactivity.
 - Storage reads never initialize a database. Pruning previews selected records and requires confirmation. Inspection and recorded outputs exclude command lines, environment values, credentials, payloads and peer endpoints. Recorded rows also exclude executable paths, usernames and RSS.
-- Phase 3 review suggestions must expose their evidence and be suppressed when coverage is inadequate. Phase 3 JSON and CSV export will require schema, redaction, and spreadsheet-safety tests.
+- Review suggestions expose their single-session evidence and are suppressed when coverage is inadequate. JSON and CSV pass schema, redaction, spreadsheet-safety, and exclusive-output tests.
 - `doctor` and documentation agree with observed permissions and platform support. Public platform claims match tested standard-user capabilities.
 
 ## GitHub and PyPI release strategy
 
-Phase 2 remains local and uses the existing 0.1.0 development version. Before a public release, repeat the exact-name PyPI check and use the official repository URL to distinguish unrelated namesakes. Enable private vulnerability reporting and make CI checks required on the default branch when repository settings permit.
+Phase 3 remains local and uses the existing 0.1.0 development version. Before a public release, repeat the exact-name PyPI check and use the official repository URL to distinguish unrelated namesakes. Enable private vulnerability reporting and make CI checks required on the default branch when repository settings permit.
 
 Build a wheel and sdist from a reviewed release commit. Run strict metadata validation and install the resulting artifacts in clean environments to smoke-test both CLI entry points. Review artifact contents for unintended files and record checksums. Rehearse the publish-and-install path with TestPyPI on explicit approval. Use GitHub Releases with a matching version tag and changelog. For production PyPI, use a dedicated GitHub environment with review and PyPI Trusted Publishing via OIDC. Give identity-token permission only to that job and publish the same verified artifacts. Start public development releases only after the MVP acceptance gates are met. [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/)

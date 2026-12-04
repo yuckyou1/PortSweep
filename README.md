@@ -78,6 +78,37 @@ The database is `history.sqlite3` under `%LOCALAPPDATA%\PortSweep` on Windows, `
 
 The main database is capped at 64 MiB, with a transient SQLite rollback journal during writes. Recording stops with an error if the database needs more space. PortSweep suggests keeping 30 days and leaves deletion to you. Prune previews records older than the requested cutoff and asks for `yes`. Use `--dry-run` for preview only, or `--yes` to confirm in non-interactive use. SQLite reuses freed pages, so the file may stay the same size.
 
+## Service review and reports
+
+```console
+portsweep idle
+portsweep idle --days 7 --min-samples 100
+portsweep idle --port 5432 --non-loopback --sort memory --explain
+portsweep idle --sort uptime
+portsweep idle --sort last-activity
+portsweep report scan --format json
+portsweep report scan --format csv
+portsweep report history --format json
+portsweep report idle --format json
+portsweep report idle --format csv
+portsweep report idle --format json --output reports/review.json
+```
+
+`idle` matches a fresh, verified listener to recorded observations from one session. Defaults are a seven-day lookback, 100 eligible samples, a 30-minute eligible span, 90% eligible slots, at most one consecutive slot without evidence, and a latest eligible sample within five minutes. A sampled TCP match in the last 30 minutes takes precedence. See `portsweep idle --help` for threshold flags. Memory, uptime, and last-activity sorts are descending with unknown values last.
+
+Synthetic example:
+
+```text
+Review candidate / TCP [::1]:5432 / Loopback
+  demo-server / PID 4204 / RSS 32.0 MiB / uptime 2h 6m
+  One-session span: 30m 0s / eligible: 901/901 / successful: 901
+  Failed: 0 / skipped: 0 / longest evidence gap: 0 slots / TCP matches: 0
+  No matching TCP activity observed during sufficient eligible samples of one session.
+  This service may still be necessary.
+```
+
+Reports stream machine-readable output to stdout unless `--output` creates a new file. Create the ignored `reports/` directory before using the example path. Existing files are protected. Local addresses, PIDs, names, and process creation timestamps are redacted by default. `--include-local-identifiers` adds those fields when you need them. See the [report schema](docs/report-schema.md).
+
 ## Platform coverage and privacy
 
 - **Windows** is the validated platform. Standard-user tests cover IPv4 and IPv6 TCP and UDP loopback endpoints, IPv4 wildcard UDP, and ownership of those sockets. Protected processes and sandboxed applications can have restricted visibility.
@@ -90,6 +121,6 @@ PortSweep reads local OS socket and process tables. It performs no network probe
 
 Install `-e ".[dev]"` in the virtual environment for local development. See [contributing](CONTRIBUTING.md) for test, lint, and build commands, and [security reporting](SECURITY.md) for vulnerability reports.
 
-Current builds include inventory, foreground monitoring, and opt-in history. Phase 3 will use this evidence for review suggestions and redacted export. See the [architecture](docs/architecture.md) and [delivery plan and measurements](docs/delivery.md).
+Current builds include inventory, foreground monitoring, opt-in history, evidence-based review, and redacted exports. See the [architecture](docs/architecture.md) and [delivery plan and measurements](docs/delivery.md).
 
 MIT licensed.

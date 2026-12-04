@@ -45,6 +45,27 @@ Schema version 2 uses an application ID and transactions for initialization and 
 
 History reports first and last observation, verified owner identity, successful/eligible/activity sample counts, the last positive timestamp, coverage gaps, and spans within the recorded sessions. Span sums include intervals between observed slots in each session. They exclude elapsed time between sessions. “No TCP activity observed” refers only to available samples. A missing sample never supplies a negative observation.
 
+## Phase 3 review evidence
+
+Match by protocol, IP version, canonical local address, port, verified PID, and process creation timestamp. A changed bind or restarted process needs its own observations. Unknown ownership never inherits prior evidence. An absent PID or a verified replacement can establish that a historical process instance is gone. Otherwise a historical endpoint outside the available snapshot is unconfirmed or no longer visible.
+
+The default seven-day review reads history and takes one fresh inventory. Each TCP listener is evaluated against the latest recorded session that saw that exact identity. Begin the window at its first sighting in that session after the most recent recorded match in the lookback, and count every scheduled slot through the session tail. Eligible slots contain an attributable TCP observation from an available sample. A failed read, an unobserved binding, an ambiguous match or a skip supplies no negative evidence. Use the first-to-last eligible monotonic span and exclude disconnected sessions. Recent matches take priority, including positive evidence from the fresh inventory. Clock changes invalidate a review window. Current partial coverage suppresses candidates.
+
+The default policy needs 100 eligible samples, at least 1,800 seconds of eligible span, 90% of scheduled slots eligible, no more than one consecutive slot without evidence, and a latest eligible sample within 300 seconds. Recent means a TCP match within 30 minutes and within the selected lookback for recorded matches. The coverage ratio measures observed slot eligibility. It is not a confidence score. See `idle --help` for policy flags.
+
+| Classification | Evidence |
+| --- | --- |
+| Recent TCP activity observed | A matching established row was sampled recently. |
+| Review candidate | The verified current listener has no observed matches and meets the one-session policy. Another visible TCP listener for the same PID with activity or inadequate evidence blocks this classification, even when filters hide it. |
+| Insufficient observation coverage | History, span, eligible samples, gaps, freshness, current visibility or same-process evidence fail the policy. |
+| Ambiguous ownership | Unverified identity, unresolved overlapping bindings or ambiguous TCP attribution prevent a safe match. |
+| Historical process no longer present | The PID is absent or now belongs to a different verified process instance. |
+| Historical endpoint not visible | The exact recorded binding is absent from the available snapshot and the process exit is unproven. |
+| UDP activity not measured | Only the binding was observed. |
+| Unknown | Current socket or bind evidence cannot support a narrower conclusion. |
+
+Review candidates indicate a service worth manual review. Uptime, binding scope and RSS help users interpret findings. They do not supply evidence of inactivity or authorize a process action. Displayed RSS totals count each selected verified current process once.
+
 ## Commands
 
 | Command | Behavior |
@@ -56,8 +77,10 @@ History reports first and last observation, verified owner identity, successful/
 | `history [--days DAYS] [--port PORT]` | Summarize persisted evidence, seven days by default. |
 | `storage status` | Report database path, size, counts, schema, capacity, and retention guidance. |
 | `storage prune --days DAYS [--dry-run or --yes]` | Preview records older than the cutoff. Deletion requires interactive confirmation or the explicit flag. |
+| `idle [--days DAYS] [--port PORT] [--non-loopback] [--explain]` | Compare current listeners against single-session evidence. Supports sorting and threshold options. |
+| `report scan, history, or idle [--format json or csv] [--output PATH]` | Export [versioned records](report-schema.md), with local identifiers redacted by default. |
 
-Exit 0 for usable output, 1 for an unavailable collection or storage operation, 2 for invalid arguments, and 130 on a cleanly interrupted watch. Phase 3 can build review suggestions and redacted JSON/CSV reports on this evidence.
+Exit 0 for usable output, 1 for an unavailable collection, storage or report operation, 2 for invalid arguments, and 130 on a cleanly interrupted watch.
 
 ## Threat model and privacy
 
