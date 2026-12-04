@@ -47,7 +47,9 @@ def test_windows_dashboard_terminates_only_the_explicit_disposable_target():
                 await until(lambda: isinstance(app.screen, Impact))
                 await pilot.press("y", "e", "s", "enter")
                 assert child.poll() is None
-                await pilot.click("#authorize")
+                await pilot.press("tab", "tab")
+                assert app.screen.focused.id == "authorize"
+                await pilot.press("enter")
                 await until(lambda: isinstance(app.screen, Details))
                 assert (
                     "no longer observed" in app.screen.body and child.poll() is not None

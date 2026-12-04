@@ -276,7 +276,11 @@ def test_preview_confirmation_cancellation_stale_refresh_and_guard(monkeypatch):
             await until(lambda: isinstance(app.screen, Impact))
             await pilot.press("y", "e", "s", "enter")
             assert not sent and not app.screen.query_one("#authorize", Button).disabled
-            await pilot.click("#authorize")
+            await pilot.press("tab", "tab")
+            assert app.screen.focused.id == "authorize"
+            await pilot.press("shift+tab")
+            assert app.screen.focused.id == "cancel-impact"
+            await pilot.press("tab", "enter")
             await until(lambda: bool(sent))
             await until(lambda: isinstance(app.screen, Details))
             await pilot.press("escape")

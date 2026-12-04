@@ -267,7 +267,7 @@ class Dashboard(App):
         self.stop.set()
 
     def check_action(self, action, parameters):
-        if action == "interrupt":
+        if action in ("interrupt", "focus_next", "focus_previous"):
             return True
         if action == "quit" and not isinstance(self.focused, Input):
             return True
