@@ -2,13 +2,36 @@
 
 Find the services you forgot were running.
 
+[![PyPI version](https://img.shields.io/pypi/v/portsweep)](https://pypi.org/project/portsweep/)
+[![CI status](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml)
+[![Tested on Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11%20to%203.14-blue)](docs/platforms.md)
+[![MIT license](https://img.shields.io/github/license/yuckyou1/PortSweep)](LICENSE)
+
 When a development server says “address already in use,” PortSweep shows what is listening, which process owns it, and where it is bound. PortSweep is a lightweight, local-first CLI for discovering forgotten background services, auditing listening ports, tracking observed network activity, and safely reclaiming ports.
 
 Use it on the machine you want to inspect. It reads local OS socket and process tables and sends no probes to remote hosts. A foreground watch can record local history so you can review a listener with evidence, then preview and explicitly authorize cleanup if you decide to stop it.
 
-## Install from source
+## Install
 
 Use a current security-patched Python 3.11–3.14.
+
+For an isolated command-line installation with [pipx](https://github.com/pypa/pipx#install-pipx):
+
+```console
+pipx install portsweep
+portsweep --version
+```
+
+To install into an activated virtual environment with pip:
+
+```console
+python -m pip install portsweep
+portsweep --version
+```
+
+The [v0.1.0 release](https://github.com/yuckyou1/PortSweep/releases/tag/v0.1.0) includes the wheel, source distribution, and SHA-256 checksums.
+
+### Install from source
 
 ```console
 git clone https://github.com/yuckyou1/PortSweep.git
@@ -30,7 +53,7 @@ On Linux or macOS:
 .venv/bin/portsweep --version
 ```
 
-Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install a locally built wheel, use `python -m pip install dist/portsweep-0.1.0-py3-none-any.whl`. See the [release checklist](docs/release.md) for the build commands. PortSweep 0.1.0 is available from source at this stage.
+Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install a locally built wheel, use `python -m pip install dist/portsweep-0.1.0-py3-none-any.whl`. See the [build instructions](docs/release.md#prepare-the-artifacts) for the build commands.
 
 ## See what owns a port
 
@@ -100,7 +123,7 @@ See [platform validation](docs/platforms.md) for the environments and CI coverag
 
 PortSweep has no telemetry. It collects no process arguments, process environments, credentials, or packet payloads. Recorded history stays in local SQLite and excludes account names, executable paths, and peer endpoints. Live `inspect` can show local paths and account names. Keep local history and unredacted output private. [Storage paths and retention](docs/cli.md)
 
-To remove PortSweep, run `python -m pip uninstall portsweep` in its installation environment. To remove recorded history too, stop active watches and obtain its path with `portsweep storage status` before uninstalling. Remove the identified database and any adjacent SQLite sidecars after backing up anything you want to keep.
+To remove PortSweep, use `pipx uninstall portsweep` for a pipx installation or `python -m pip uninstall portsweep` in the environment where pip installed it. To remove recorded history too, stop active watches and obtain its path with `portsweep storage status` before uninstalling. Remove the identified database and any adjacent SQLite sidecars after backing up anything you want to keep.
 
 ## Contribute
 
