@@ -1,0 +1,56 @@
+# Process management CLI
+
+PortSweep separates process management from its inspection and monitoring commands. `kill` acts on a verified current local owner of a particular port. `cleanup` uses review findings to show candidates and requires an independent selection and authorization.
+
+## Kill
+
+```text
+portsweep kill PORT [--tcp | --udp] [--pid PID] [--timeout SECONDS]
+                    [--force] [--dry-run | --yes] [--no-color]
+```
+
+Ports must be 1–65535. The default selection includes both protocols. When multiple verified owners match, supply a protocol or an explicit PID. Visible unresolved owners on requested or affected ports block execution. A PID alone cannot select a process. The default timeout is five seconds, with a maximum of 3,600 seconds.
+
+The preview shows the process name, PID, creation time, RSS, uptime, and all visible affected endpoints. It also shows current sampling signals and relevant review findings when available. Another application may depend on an endpoint shown in the preview or on a resource that the socket inventory cannot show.
+
+Synthetic excerpt:
+
+```text
+Selected process: demo-dev.exe / PID 18452
+Requested: 3000/tcp
+Visible affected endpoints:
+  TCP 127.0.0.1:3000 / Loopback
+  UDP 127.0.0.1:5300 / Loopback
+Windows termination is immediate and can lose unsaved data.
+Type yes to authorize. Enter cancels [No]:
+```
+
+`--dry-run` previews the impact and runs protection checks without sending an action. Interactive authorization requires typing `yes`; Enter is a decline. `--yes` explicitly authorizes the uniquely selected target in non-interactive execution. It cannot bypass protection, ownership, or revalidation.
+
+## Cleanup
+
+```text
+portsweep cleanup [--days DAYS] [--non-loopback] [--dry-run] [--no-color]
+```
+
+Cleanup accepts the same evidence filters and thresholds as `idle`. It groups current review candidates by verified process instance and totals each process's RSS once. In a terminal, select individual PIDs separated by commas, review the selected targets, then authorize. Enter cancels, and no PID is preselected. A protected target is reported separately and excluded from the final authorization list. Each eligible target is revalidated independently, so a changed target is skipped even if another selected target succeeds. Cleanup has no bulk or unattended mode. Non-interactive and dry-run cleanup stop at the preview.
+
+## Protection and OS behavior
+
+PortSweep blocks its own PID, its ancestors, unresolved targets, and recognized infrastructure such as databases, container managers, and OS service hosts. Names are a supplementary blocklist. Metadata, native ownership and protection checks supply the other guards. Missing required evidence blocks the action.
+
+| Platform | Handling |
+| --- | --- |
+| Windows | PortSweep pins a native process handle. The target must use the same user, a matching nonzero session, and an interactive token. Critical, protected, Windows-directory, service-token and active service-host processes are rejected. Windows invokes `TerminateProcess`, which can lose unsaved data immediately. `--force` has the same behavior. |
+| Linux | The best-effort backend requires pidfd support, matching non-root real/effective/saved user IDs, matching PID/user/network namespaces, and a verified unmanaged user cgroup scope. Partial inventory requires an explicit verified PID. SIGTERM is the default. `--force` uses SIGKILL and a timeout does not trigger escalation. This backend has synthetic tests and has not been live-validated. |
+| macOS and other platforms | Actions are blocked when a stable process backend or sufficient ownership metadata is unavailable. |
+
+Protection checks cover visible service state. Windows can omit services the caller cannot query, so PortSweep also checks session, token, native protection, and executable details. These checks cannot establish that any particular application is safe to stop. See [Windows service enumeration](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumservicesstatusexw), [Windows termination semantics](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess), and [Linux pidfd signaling](https://docs.python.org/3/library/signal.html#signal.pidfd_send_signal).
+
+## Revalidation and outcomes
+
+After authorization, PortSweep checks the still-open handle, repeats the socket inventory, and compares the target's identity, requested owners, and affected footprint. It then repeats the process protection checks before sending the action. The handle or pidfd prevents a reused PID after pinning from redirecting the action to another process. Socket enumeration and execution are separate observations. A process can reopen an indistinguishable socket, change state between checks, or be restarted by another program.
+
+After sending the action, PortSweep waits for exit and takes a fresh socket snapshot. It distinguishes observed release, remaining bindings, apparent restarts, insufficient visibility, and timeouts. Port ownership is a point-in-time observation. PortSweep never probes or binds to a released port as part of verification.
+
+Exit codes are 0 for observed release, preview, or explicit cancellation, 1 for refusals or incomplete verification, 2 for invalid arguments, and 130 for interruption. Process management retains no action log and leaves monitoring history intact.

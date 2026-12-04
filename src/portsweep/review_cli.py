@@ -29,8 +29,9 @@ def _when(value):
     return stamp[:19].replace("T", " ") + " UTC" if stamp else "-"
 
 
-def _review(args):
-    inventory = collect(observe_activity=True)
+def _review(args, inventory=None):
+    if inventory is None:
+        inventory = collect(observe_activity=True)
     policy = _policy(args)
     with storage.open_history(_state_path()) as db:
         if db is not None:

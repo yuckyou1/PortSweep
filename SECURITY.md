@@ -11,3 +11,7 @@ Opt-in local history contains timestamps, local bindings, process instance ident
 Reports redact local addresses, PIDs, process names, and process creation timestamps by default. Usernames, executable paths, peer addresses, process arguments, and packet payloads are excluded even when local identifiers are enabled. Reports can still reveal ports, timings, and resource usage. Keep exports private as appropriate. CSV text is guarded against spreadsheet formulas, and terminal views escape control characters.
 
 PortSweep reads native process name and executable metadata without psutil's command-line fallback. Unavailable native fields stay unavailable.
+
+Process termination is isolated to `kill` and interactive `cleanup`. A current local endpoint, an unambiguous selected owner, and a stable process handle are required. Checks cover PortSweep itself, its ancestors, OS protection and ownership, service ownership, and known shared infrastructure. These checks cannot establish application dependencies or guarantee service classification. Windows termination may cause immediate data loss. The action is abandoned if revalidation changes the authorized identity or footprint. A post-action socket snapshot confirms only what is visible at that time.
+
+PortSweep writes no cleanup action log and does not modify monitoring history during cleanup. Report authorization, identity-reuse, or protection bypass issues privately.

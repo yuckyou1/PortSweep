@@ -76,7 +76,7 @@ def _no_color(command):
     )
 
 
-def _protocol_filters(command):
+def _protocol_filters(command, *, bind_scope=True):
     protocols = command.add_mutually_exclusive_group()
     protocols.add_argument(
         "--tcp",
@@ -92,11 +92,19 @@ def _protocol_filters(command):
         const="udp",
         help="show UDP bindings only",
     )
-    command.add_argument(
-        "--non-loopback",
-        action="store_true",
-        help="show wildcard and specific-interface bindings",
-    )
+    if bind_scope:
+        command.add_argument(
+            "--non-loopback",
+            action="store_true",
+            help="show wildcard and specific-interface bindings",
+        )
+
+
+def _termination_timeout(value):
+    timeout = _seconds(value)
+    if timeout > 3600:
+        raise argparse.ArgumentTypeError("timeout must be at most 3600 seconds")
+    return timeout
 
 
 def _bounded(minimum, maximum):
@@ -186,6 +194,43 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="show evidence and thresholds for all findings",
     )
+    kill = commands.add_parser(
+        "kill", help="preview and explicitly authorize local process termination"
+    )
+    _protocol_filters(kill, bind_scope=False)
+    kill.add_argument("port", type=_watch_port, metavar="PORT")
+    kill.add_argument(
+        "--pid",
+        type=_bounded(1, 4294967295),
+        help="select a verified owner on this port",
+    )
+    kill.add_argument(
+        "--force",
+        action="store_true",
+        help="use SIGKILL on Linux; same immediate action on Windows",
+    )
+    kill.add_argument(
+        "--timeout",
+        type=_termination_timeout,
+        default=5.0,
+        help="seconds to wait for verified exit (default 5)",
+    )
+    authorization = kill.add_mutually_exclusive_group()
+    authorization.add_argument(
+        "--dry-run", action="store_true", help="preview and check protections only"
+    )
+    authorization.add_argument(
+        "--yes", action="store_true", help="explicitly authorize the selected target"
+    )
+    cleanup = commands.add_parser(
+        "cleanup", help="review and interactively select local process instances"
+    )
+    _review_options(cleanup)
+    cleanup.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="preview current candidates without selection",
+    )
     report = commands.add_parser("report", help="export redacted JSON or CSV")
     exports = report.add_subparsers(dest="report_source", required=True)
     report_scan = exports.add_parser("scan", help="export the current inventory")
@@ -228,6 +273,8 @@ def _parser() -> argparse.ArgumentParser:
         status,
         prune,
         idle,
+        kill,
+        cleanup,
         report,
         report_scan,
         report_history,
@@ -294,6 +341,25 @@ def main(argv: list[str] | None = None) -> int:
         return output
 
     stdout = console()
+    if args.command in ("kill", "cleanup"):
+        from portsweep import management_cli
+        from portsweep.management import ActionError
+        from portsweep.storage import StorageError
+
+        try:
+            return (
+                management_cli.kill(stdout, args)
+                if args.command == "kill"
+                else management_cli.cleanup(stdout, args)
+            )
+        except (ActionError, StorageError) as exc:
+            console(stderr=True).print(str(exc))
+            return 1
+        except KeyboardInterrupt:
+            console(stderr=True).print(
+                "Interrupted. Any action already sent may still need verification."
+            )
+            return 130
     if args.command in ("idle", "report"):
         from portsweep import review_cli
         from portsweep.reports import ExportError

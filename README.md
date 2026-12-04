@@ -109,18 +109,34 @@ Review candidate / TCP [::1]:5432 / Loopback
 
 Reports stream machine-readable output to stdout unless `--output` creates a new file. Create the ignored `reports/` directory before using the example path. Existing files are protected. Local addresses, PIDs, names, and process creation timestamps are redacted by default. `--include-local-identifiers` adds those fields when you need them. See the [report schema](docs/report-schema.md).
 
+## Authorized cleanup
+
+```console
+portsweep kill 3000 --tcp --dry-run
+portsweep kill 3000 --tcp
+portsweep kill 3000 --udp --pid 18452 --timeout 10
+portsweep cleanup --dry-run
+portsweep cleanup --non-loopback --days 7
+```
+
+`kill` resolves a current local binding, previews all visible endpoints of the selected process, and checks protections. Enter declines by default. Type `yes` to authorize, or use `--yes` when running an intentional non-interactive action. Use `--pid` to choose a verified owner when more than one process matches. The action is bound to that process instance and the previewed endpoints. A change requires a new preview and authorization.
+
+`cleanup` groups review candidates by verified process instance. In a terminal, choose individual PIDs and confirm the selected impact preview. Non-interactive cleanup is preview-only.
+
+**Windows termination is immediate and may lose unsaved data.** `--force` uses the same Windows action. Linux has a guarded pidfd backend with SIGTERM by default and SIGKILL only with `--force`. Linux management is best effort and has not been live-validated. macOS management is blocked. After an attempt, PortSweep checks process exit and takes one local socket snapshot to report what remains visible. [Management commands and protection rules](docs/management.md)
+
 ## Platform coverage and privacy
 
 - **Windows** is the validated platform. Standard-user tests cover IPv4 and IPv6 TCP and UDP loopback endpoints, IPv4 wildcard UDP, and ownership of those sockets. Protected processes and sandboxed applications can have restricted visibility.
 - **Linux** is best effort. psutil can silently omit restricted sockets, and the inventory is limited to the current network namespace.
 - **macOS** is best effort. The psutil system-wide backend normally denies unprivileged enumeration. `doctor` reports the restriction. See the [psutil capability notes](https://psutil.io/api/#psutil.net_connections).
 
-PortSweep reads local OS socket and process tables. It performs no network probes, telemetry, process termination, or system changes. It collects no process arguments, process environments, credentials, or packet payloads. Inspect output may contain local addresses, account names, and executable paths. Share redacted copies. Service hints describe process-name and port evidence, and the local bind scope alone cannot establish reachability or vulnerability.
+Inventory, review, reports, and monitoring read local OS socket and process tables. Process management is limited to separately authorized `kill` and `cleanup` actions. PortSweep performs no network probes or telemetry and collects no process arguments, process environments, credentials, or packet payloads. Inspect output may contain local addresses, account names, and executable paths. Share redacted copies. Service hints describe process-name and port evidence, and the local bind scope alone cannot establish reachability or vulnerability.
 
 ## Development and roadmap
 
 Install `-e ".[dev]"` in the virtual environment for local development. See [contributing](CONTRIBUTING.md) for test, lint, and build commands, and [security reporting](SECURITY.md) for vulnerability reports.
 
-Current builds include inventory, foreground monitoring, opt-in history, evidence-based review, and redacted exports. See the [architecture](docs/architecture.md) and [delivery plan and measurements](docs/delivery.md).
+Current builds include inventory, foreground monitoring, opt-in history, evidence-based review, redacted exports, and explicitly authorized cleanup. See the [architecture](docs/architecture.md) and [delivery plan and measurements](docs/delivery.md).
 
 MIT licensed.

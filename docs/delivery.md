@@ -5,7 +5,8 @@
 1. **Phase 1 — Windows inventory.** Delivered local socket discovery, PID-reuse-aware metadata, bind classification, tentative service hints, and the `scan`, `inspect`, and `doctor` commands. Verified standard-user Windows collection using owned sockets. Linux and macOS remain best effort.
 2. **Phase 2 — Monitoring and history.** Add foreground `watch`, conservative TCP attribution, explicit opt-in SQLite recording, `history`, and previewed manual pruning.
 3. **Phase 3 — Review and reporting.** Add verified, single-session review findings and versioned redacted JSON/CSV reports. Developer trials, cross-platform validation and naming checks remain public release gates.
-4. **Phase 4 — Explicit cleanup.** Design separate user-authorized process actions, identity re-verification before execution, and port release verification. Review suggestions alone never authorize an action.
+4. **Phase 4 — Explicit cleanup.** Deliver current-owner impact previews, handle-bound authorization, native Windows process management, and independent post-action verification. Review suggestions alone never authorize an action.
+5. **Phase 5 — Release hardening.** Validate Linux management on supported live hosts, run hosted compatibility checks, and exercise process restarts, partial visibility, and multi-target cleanup under load. Complete public naming and artifact review before release.
 
 ## Testing strategy
 
@@ -65,6 +66,18 @@ The storage path now checks for existing identities inside the write transaction
 
 The fixed workload got faster. The short live runs show no end-to-end improvement, and collection remained the largest measured cost. Five-second polling reduced CPU and database growth with fewer opportunities to observe short connections. The default remains two seconds to preserve observation frequency and existing behavior.
 
+## Phase 4 action timing
+
+Seven disposable children, each with one TCP loopback listener and one UDP loopback binding, were created for the Windows 11 build 26300 benchmark. The host used Python 3.12.3, 16 logical CPUs, and a standard user token. The socket tables contained 166–168 visible endpoints. The first snapshot, pre-action snapshot, and post-action snapshot were all retained. Trials alternated the equivalent Windows normal and force modes and confirmed exit and requested TCP release in all seven runs. Timings exclude user input, history lookups, and CLI startup.
+
+| Stage | Median | Observed range |
+| --- | ---: | ---: |
+| Initial inventory | 398 ms | 362–715 ms |
+| Inventory, plan, and initial handle protections | 623 ms | 533–947 ms |
+| Re-check, termination, and verified outcome | 1,063 ms | 953–1,375 ms |
+| Exit wait and post-action inventory, included above | 407 ms | 375–625 ms |
+| Total measured workflow | 1,700 ms | 1,502–2,096 ms |
+
 ## Acceptance criteria
 
 - A standard Windows user can discover owned IPv4 and IPv6 TCP listeners and UDP bindings and inspect their associated process details. Missing metadata, disappearing PIDs and duplicate-looking rows produce usable, correctly qualified results.
@@ -72,10 +85,11 @@ The fixed workload got faster. The short live runs show no end-to-end improvemen
 - A foreground watch with recording disabled leaves no history files. Recorded watches survive reopening with committed observations, coverage and gaps intact. A failed sample supplies no evidence of inactivity.
 - Storage reads never initialize a database. Pruning previews selected records and requires confirmation. Inspection and recorded outputs exclude command lines, environment values, credentials, payloads and peer endpoints. Recorded rows also exclude executable paths, usernames and RSS.
 - Review suggestions expose their single-session evidence and are suppressed when coverage is inadequate. JSON and CSV pass schema, redaction, spreadsheet-safety, and exclusive-output tests.
+- Management actions require individual authorization, reverify the exact live owner and footprint, and distinguish process exit from port release. Windows integration exercises only disposable local listeners. Protected process test fixtures are synthetic.
 - `doctor` and documentation agree with observed permissions and platform support. Public platform claims match tested standard-user capabilities.
 
 ## GitHub and PyPI release strategy
 
-Phase 3 remains local and uses the existing 0.1.0 development version. Before a public release, repeat the exact-name PyPI check and use the official repository URL to distinguish unrelated namesakes. Enable private vulnerability reporting and make CI checks required on the default branch when repository settings permit.
+Phase 4 remains local and uses the existing 0.1.0 development version. Before a public release, repeat the exact-name PyPI check and use the official repository URL to distinguish unrelated namesakes. Enable private vulnerability reporting and make CI checks required on the default branch when repository settings permit.
 
 Build a wheel and sdist from a reviewed release commit. Run strict metadata validation and install the resulting artifacts in clean environments to smoke-test both CLI entry points. Review artifact contents for unintended files and record checksums. Rehearse the publish-and-install path with TestPyPI on explicit approval. Use GitHub Releases with a matching version tag and changelog. For production PyPI, use a dedicated GitHub environment with review and PyPI Trusted Publishing via OIDC. Give identity-token permission only to that job and publish the same verified artifacts. Start public development releases only after the MVP acceptance gates are met. [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/)

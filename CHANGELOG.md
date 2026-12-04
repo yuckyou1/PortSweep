@@ -2,6 +2,9 @@
 
 ## 0.1.0 — local development
 
+- Add `kill` with impact previews, dry run, explicit authorization, pinned process identity, and post-action socket verification.
+- Add interactive `cleanup` with explicit PID selection and individual verified outcomes. Redirected cleanup remains preview-only.
+- Validate native Windows process handling against disposable loopback listeners, including declined and stale authorizations.
 - Add conservative `idle` findings with configurable evidence thresholds and an explanation for every classification.
 - Add versioned JSON and spreadsheet-safe CSV reports for inventory, history, and review. Report files use exclusive creation and default redaction.
 - Reduce repeat SQLite identity lookups and batch observation inserts while retaining the per-sample transaction.

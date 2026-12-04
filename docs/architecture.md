@@ -18,6 +18,7 @@ Windows behavior was checked with a standard user token. Linux and macOS behavio
 | --- | --- | --- | --- |
 | TCP listeners and UDP bindings | Verified with IPv4/IPv6 loopback sockets and IPv4 wildcard UDP. Sandboxes may deny system table reads. | Restricted sockets may be omitted silently. Visibility is confined to the current namespace. | psutil normally denies system-wide collection without root. Phase 1 reports the restriction. |
 | PID, name, owner, executable, creation time and RSS | Best effort. Protected processes can expose fewer fields. | Depends on permissions and procfs visibility. | `doctor` probes the current process separately from the socket table. |
+| Authorized process management | Verified on disposable processes using a native handle under a standard user. | Guarded pidfd backend, synthetic validation only. | Blocked. |
 
 `doctor` reports the socket backend and its status, probes metadata on its own process, and checks SQLite import and the per-user history path. It uses built-in defaults and creates no configuration or state. An empty successful result and a failed collection remain distinct. [psutil API reference](https://psutil.io/api/)
 
@@ -79,8 +80,14 @@ Review candidates indicate a service worth manual review. Uptime, binding scope 
 | `storage prune --days DAYS [--dry-run or --yes]` | Preview records older than the cutoff. Deletion requires interactive confirmation or the explicit flag. |
 | `idle [--days DAYS] [--port PORT] [--non-loopback] [--explain]` | Compare current listeners against single-session evidence. Supports sorting and threshold options. |
 | `report scan, history, or idle [--format json or csv] [--output PATH]` | Export [versioned records](report-schema.md), with local identifiers redacted by default. |
+| `kill PORT [--tcp or --udp] [--pid PID] [--dry-run or --yes]` | Preview and authorize one verified process instance. |
+| `cleanup [--days DAYS] [--non-loopback] [--dry-run]` | Preview review candidates and select individual instances interactively. |
 
 Exit 0 for usable output, 1 for an unavailable collection, storage or report operation, 2 for invalid arguments, and 130 on a cleanly interrupted watch.
+
+## Management boundary
+
+`management` builds a plan from fresh inventory and compares identity and endpoint fingerprints immediately before executing. `management_cli` owns previews, selection and authorization. Platform backends pin the process through confirmation and provide the only APIs for sending an action and waiting for its exit. The post-action check uses the same passive inventory. Review and history supply context only. See the [management CLI and residual races](management.md).
 
 ## Threat model and privacy
 
