@@ -167,9 +167,11 @@ def collect(
     *,
     protocol: str | None = None,
     port: int | None = None,
+    ports: frozenset[int] | None = None,
     probe: bool = False,
     observe_activity: bool = False,
     details: bool | None = None,
+    resolve_owners: bool = True,
 ) -> Inventory:
     """Enumerate once and resolve each selected PID once per invocation."""
     if details is None:
@@ -219,7 +221,9 @@ def collect(
             and row.status == psutil.CONN_ESTABLISHED
         ):
             address, local_port = row.laddr
-            if port is None or port == local_port:
+            if (port is None or port == local_port) and (
+                ports is None or local_port in ports
+            ):
                 address, scope = classify_address(address, row.family)
                 if scope != Scope.UNKNOWN:
                     # The peer tuple only distinguishes rows inside this collection.
@@ -234,7 +238,11 @@ def collect(
         address, local_port = row.laddr
         if not 1 <= local_port <= 65535:
             continue
-        if (protocol and transport != protocol) or (port and local_port != port):
+        if (
+            (protocol and transport != protocol)
+            or (port and local_port != port)
+            or (ports is not None and local_port not in ports)
+        ):
             continue
         address, scope = classify_address(address, row.family)
         pid = row.pid if row.pid is not None and row.pid > 0 else None
@@ -242,11 +250,12 @@ def collect(
         if key in endpoints:
             continue
         if pid not in owners:
-            owners[pid] = (
-                read_owner(pid, observed, details=False)
-                if not details
-                else read_owner(pid, observed)
-            )
+            if not resolve_owners:
+                owners[pid] = Owner(OwnerStatus.UNAVAILABLE)
+            elif details:
+                owners[pid] = read_owner(pid, observed)
+            else:
+                owners[pid] = read_owner(pid, observed, details=False)
         endpoints[key] = Endpoint(
             transport, row.family, address, local_port, pid, scope, owners[pid]
         )

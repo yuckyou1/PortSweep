@@ -73,6 +73,8 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
 
         for command in (
             "scan",
+            "check",
+            "free",
             "inspect",
             "doctor",
             "watch",
@@ -109,6 +111,22 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
                 listener.bind(("127.0.0.1", 0))
                 listener.listen()
                 port = str(listener.getsockname()[1])
+                check = json.loads(
+                    run(
+                        launcher,
+                        "check",
+                        port,
+                        "--json",
+                        "--address",
+                        "127.0.0.1",
+                        expected=1,
+                    )
+                )
+                assert (
+                    check["schema_version"] == 1
+                    and check["status"] == "observed_binding"
+                )
+                assert check["assessments"][0]["bindings"][0]["pid"] is None
                 assert "Local inventory" in run(launcher, "scan", "--tcp")
                 grouped = run(
                     launcher,

@@ -5,6 +5,9 @@ Use `portsweep COMMAND --help` for arguments and defaults. All long options requ
 | Command | What it shows or changes |
 | --- | --- |
 | `scan [--group endpoint or process] [--compact] [filters]` | Current local bindings and associated processes. The observed count covers the whole snapshot. Matching counts and memory honor the selected filters. |
+| `check PORT [PORT ...] [--tcp or --udp] [--address IP] [--json]` | Passive preflight, TCP by default. |
+| `free PORT [--tcp or --udp] [--pid PID] [--dry-run]` | Guided selection, inspection, and explicit authorization. |
+| `free PORT --suggest [--tcp or --udp] [--address IP] [--range START-END] [--count N]` | Bounded, unreserved candidates based on one passive snapshot. |
 | `inspect PORT[/tcp or /udp]` | All visible matching owners, bindings, and available metadata. |
 | `doctor` | Socket collection, metadata capabilities, and local history location. |
 | `watch [--interval SECONDS] [--duration SECONDS] [--port PORT] [--tcp or --udp] [--non-loopback] [--record]` | Foreground samples. Two seconds by default. Only `--record` stores observations. |
@@ -37,3 +40,41 @@ Filters combine with AND:
 `--sort port` is the default, using the smallest matching port for each group. Name and PID sort ascending. Memory, uptime, and endpoint count sort descending. Unknown values sort last for name, PID, memory, and uptime. `--sort endpoints` requires `--group process` and counts matching bindings within each group.
 
 Scope counts, ownership counts, and deduplicated known RSS describe the matching subset. Both views retain the socket coverage and its limitations. An empty subset on a partial snapshot leaves other bindings unverified. Scope describes a local bind and cannot establish external reachability.
+
+## Port preflight
+
+`check` reads one local socket table and defaults to TCP listeners. Pass up to 256 port arguments. Duplicates collapse in first-request order. `--address` accepts a numeric IPv4 or IPv6 literal without brackets. IPv6 zones can use interface names or numbers. Without an address, all visible bindings of the requested protocol on that port are relevant.
+
+Address-specific checks consider exact binds, wildcards, and IPv4-mapped IPv6 addresses. A native IPv6 wildcard crossing into IPv4 is possible overlap because the socket’s IPv6-only option is unavailable. An omitted or unmatched IPv6 zone can make otherwise matching addresses ambiguous. Shared ownership on the matching binds also makes the assessment ambiguous. Even a directly observed binding is evidence of a potential conflict. Socket reuse, address configuration, and OS port exclusions are outside the observation. [Windows dual-stack sockets](https://learn.microsoft.com/en-us/windows/win32/winsock/dual-stack-sockets) · [Windows socket reuse](https://learn.microsoft.com/en-us/windows/win32/winsock/using-so-reuseaddr-and-so-exclusiveaddruse) · [Linux IPv6 sockets](https://man7.org/linux/man-pages/man7/ipv6.7.html)
+
+| Exit | Overall result |
+| --- | --- |
+| 0 | `no_matching_binding` for every request with available coverage. |
+| 1 | At least one `observed_binding`. A single binding can qualify even when its owner is unresolved. |
+| 2 | Invalid arguments or `operational_failure` while reading the socket table. |
+| 3 | `ambiguous_conflict`, `insufficient_visibility`, or `unsupported_assessment` without a decisive observed binding. |
+
+Mixed results use precedence **2, then 1, then 3, then 0**. Within code 3, ambiguity takes precedence over unsupported assessment and insufficient visibility. The result still includes each individual port. Linux observations are partial. A positive binding can still return 1. Absence on a partial view returns 3. The macOS system-wide collector normally denies access for unprivileged accounts.
+
+### Check JSON v1
+
+Valid `--json` requests write one JSON document to stdout, including operational failures. Invalid arguments write usage errors to stderr. Collection failures also emit a short stderr diagnostic.
+
+| Field | Meaning |
+| --- | --- |
+| `schema_version`, `status`, `exit_code` | Version 1 and the overall status and code above. |
+| `protocol`, `requested_address` | `tcp` or `udp` and the supplied numeric address, or null. |
+| `coverage`, `limitations` | Lowercase collector status and notes, plus passive assessment limits. |
+| `local_identifiers_included` | Whether `--include-local-identifiers` was supplied. |
+| `assessments` | Ordered per-port objects with `port`, `status`, nullable `reason`, and sorted `bindings`. |
+| Binding fields | `relation` (`observed` or `possible`), `scope`, `owner_status`, nullable `service_hint`, and nullable `address`, `pid`, and `process_name`. |
+
+Bind addresses, PIDs, and verified process names are null by default. The opt-in flag includes those fields when known. Executable paths and usernames are excluded in either mode. Use [report schema v1](report-schema.md) for the separate report commands.
+
+## Guided conflict resolution
+
+`free` defaults to TCP and resolves a whole protocol and port. Choose **Inspect**, **Candidate ports**, or **Preview termination** in a terminal. Enter cancels. If several verified owners match, select a specific PID before preview or pass `--pid`. Read-only inspection can show unresolved owners. An eligible action previews the process’s entire visible footprint, pins its identity, and asks for `yes` once. Redirected execution and `--dry-run` remain preview-only. Management uses the existing [platform and protection checks](management.md#protection-and-os-behavior).
+
+`free --suggest` takes one fresh passive snapshot. It returns up to three candidates by default and accepts `--count 1–10`. An inclusive `--range START-END` can contain at most 1,024 ports in 1024–65535. The default range covers 100 ports starting just above the requested port, shifting down near 65535. The requested port and all observed or possible overlaps are excluded. Candidates can come from a partial view, which is identified in the output. A denied or unsupported view supplies none. OS exclusions can still prevent a bind, and another process can acquire the port.
+
+`free` exits 0 after a complete preview, cancellation, successful observed release, an absent conflict on an available view, or a candidate result. Exit 1 covers refusals, incomplete verification, or no candidates. Invalid arguments return 2. Interruption returns 130.

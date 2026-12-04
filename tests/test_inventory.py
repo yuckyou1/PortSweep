@@ -105,6 +105,46 @@ def test_collect_deduplicates_same_owner_but_preserves_other_owners_and_families
     assert process_lookups == [10, 11, 10]
 
 
+def test_batched_port_filter_resolves_only_relevant_owners(monkeypatch):
+    queries = []
+    owners = []
+
+    def connections(*, kind):
+        queries.append(kind)
+        return [
+            connection(port=3000, pid=10),
+            connection(port=5432, pid=10),
+            connection(port=6379, pid=11),
+            connection(port=3000, pid=12, kind=socket.SOCK_DGRAM),
+        ]
+
+    def read_owner(pid, observed, *, details):
+        owners.append((pid, details))
+        return fake_owner(pid, observed)
+
+    monkeypatch.setattr(inventory.psutil, "net_connections", connections)
+    monkeypatch.setattr(inventory, "read_owner", read_owner)
+    result = inventory.collect(
+        protocol="tcp", ports=frozenset({3000, 5432}), details=False
+    )
+    assert queries == ["inet"]
+    assert owners == [(10, False)]
+    assert [row.port for row in result.endpoints] == [3000, 5432]
+
+
+def test_candidate_collection_can_omit_all_process_metadata(monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("candidate enumeration looked up a process")
+
+    monkeypatch.setattr(
+        inventory.psutil, "net_connections", lambda *, kind: [connection()]
+    )
+    monkeypatch.setattr(inventory, "read_owner", forbidden)
+    (row,) = inventory.collect(protocol="tcp", resolve_owners=False).endpoints
+    assert row.port == 8000 and row.pid == 10 and row.process is None
+    assert row.owner.status == OwnerStatus.UNAVAILABLE
+
+
 class FakeProcess:
     def __init__(self, created=100.0):
         self.created = created

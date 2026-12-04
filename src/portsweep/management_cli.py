@@ -149,19 +149,25 @@ def _outcome(console, outcome, plan):
     )
 
 
-def kill(console, args):
-    before = management.snapshot()
-    plan = management.prepare(
-        before, (management.Request(args.port, args.protocol),), args.pid
-    )
-    _preview(
-        console, plan, before, _evidence(_history(console, before)), force=args.force
-    )
+def preview_action(
+    console,
+    plan,
+    before,
+    *,
+    dry_run,
+    yes=False,
+    force=False,
+    timeout=DEFAULT_TIMEOUT,
+    include_history=False,
+):
+    """Share the pinned preview, confirmation and outcome path with guided free."""
+    evidence = _evidence(_history(console, before)) if include_history else {}
+    _preview(console, plan, before, evidence, force=force)
     with management.pin(plan) as handle:
-        if args.dry_run:
+        if dry_run:
             console.print("Dry run. No termination attempted.")
             return 0
-        if not args.yes:
+        if not yes:
             if not _interactive(console):
                 raise management.ActionError(
                     "Non-interactive termination requires explicit --yes. No action taken."
@@ -172,14 +178,31 @@ def kill(console, args):
         outcome = management.execute(
             plan,
             handle,
-            force=args.force,
-            timeout=args.timeout,
+            force=force,
+            timeout=timeout,
             on_sent=lambda: console.print(
                 f"Termination requested for PID {plan.target.pid}. Verifying outcome."
             ),
         )
     _outcome(console, outcome, plan)
     return 0 if outcome.released else 1
+
+
+def kill(console, args):
+    before = management.snapshot()
+    plan = management.prepare(
+        before, (management.Request(args.port, args.protocol),), args.pid
+    )
+    return preview_action(
+        console,
+        plan,
+        before,
+        dry_run=args.dry_run,
+        yes=args.yes,
+        force=args.force,
+        timeout=args.timeout,
+        include_history=True,
+    )
 
 
 def _candidates(console, findings, snapshot):

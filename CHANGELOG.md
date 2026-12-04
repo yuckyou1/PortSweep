@@ -2,6 +2,8 @@
 
 ## 0.2.0.dev0 — development
 
+- Add passive multi-port `check` with address-aware assessments, stable exit codes, and redacted JSON.
+- Add guided `free` with read-only inspection, bounded candidate ports, and the existing pinned preview and authorization workflow.
 - Add compact and process-grouped scan views with PID and creation-time identity, bounded endpoint previews, service hints, and deduplicated RSS totals.
 - Filter observed bindings by process name, PID, port, minimum RSS, and development runtime evidence. Add name, PID, and grouped endpoint-count sorting.
 - Show the total observed endpoint count alongside filtered counts and preserve coverage and unresolved ownership in every layout.

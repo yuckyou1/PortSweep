@@ -4,6 +4,8 @@ PortSweep separates process management from its inspection and monitoring comman
 
 A grouped or filtered scan is a preview of observed inventory. An observed PID in that view may be unresolved or change between commands. Management collects and verifies its own current identity and affected endpoints before acting.
 
+Development `free` uses the same management plan, pinned handle, protection, confirmation, and outcome path as `kill`. An interactive PID choice is bound to the displayed snapshot; partial Linux management still requires explicit `--pid`. `free` has no unattended authorization or force mode. Read-only address filtering belongs to `check` and `free --suggest`; termination always previews the selected process’s entire visible impact.
+
 ## Kill
 
 ```text

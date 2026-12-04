@@ -1,6 +1,6 @@
 # v0.2.0 backlog
 
-Phase A on `develop/v0.2.0` adds process-grouped inventory, compact output, and developer filters. Phase B will build passive port preflight and guided conflict resolution on that inventory. Project and container attribution, network-state snapshots, and the dashboard follow after those workflows are verified.
+Phases A and B on `develop/v0.2.0` add grouped inventory, passive port preflight, and guided resolution. Phase C can add opt-in project and local Docker attribution that records provenance and leaves unknown associations explicit. Docker metadata must stay separate from verified host socket ownership. Network-state snapshots and the dashboard follow after attribution is verified.
 
 [Phase A implementation, measurements, and validation](phase-a.md)
 

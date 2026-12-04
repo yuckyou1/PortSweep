@@ -39,6 +39,29 @@ def _watch_port(value: str) -> int:
     return number
 
 
+def _check_address(value: str):
+    from portsweep.conflicts import parse_address
+
+    try:
+        return parse_address(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "use a numeric IPv4 or IPv6 address, optionally with an IPv6 zone"
+        ) from exc
+
+
+def _candidate_range(value: str) -> tuple[int, int]:
+    from portsweep.conflicts import MAX_RANGE, MIN_CANDIDATE_PORT
+
+    first, _, last = value.partition("-")
+    start, end = _watch_port(first), _watch_port(last)
+    if not MIN_CANDIDATE_PORT <= start <= end or end - start + 1 > MAX_RANGE:
+        raise argparse.ArgumentTypeError(
+            f"use an inclusive range of at most {MAX_RANGE} ports starting at {MIN_CANDIDATE_PORT} or higher"
+        )
+    return start, end
+
+
 def _seconds(value: str) -> float:
     try:
         seconds = float(value)
@@ -197,6 +220,47 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command")
     scan = commands.add_parser("scan", help="list local TCP listeners and UDP bindings")
+    check = commands.add_parser("check", help="passively check local development ports")
+    check.add_argument("ports", nargs="+", type=_watch_port, metavar="PORT")
+    check.add_argument(
+        "--address", type=_check_address, help="assess a numeric local address"
+    )
+    check.add_argument("--json", action="store_true", help="write versioned JSON")
+    check.add_argument(
+        "--include-local-identifiers",
+        action="store_true",
+        help="include observed address, PID and verified name in JSON",
+    )
+    free = commands.add_parser(
+        "free", help="inspect a conflict and preview its resolution"
+    )
+    free.add_argument("port", type=_watch_port, metavar="PORT")
+    free.add_argument(
+        "--pid", type=_bounded(1, 4294967295), help="select a verified owner"
+    )
+    mode = free.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--dry-run", action="store_true", help="preview complete termination impact"
+    )
+    mode.add_argument(
+        "--suggest", action="store_true", help="list unreserved candidate ports"
+    )
+    free.add_argument(
+        "--address", type=_check_address, help="candidate address with --suggest"
+    )
+    free.add_argument(
+        "--range",
+        dest="port_range",
+        type=_candidate_range,
+        metavar="START-END",
+        help="candidate range with --suggest",
+    )
+    free.add_argument(
+        "--count", type=int, help="number of candidates with --suggest (default 3)"
+    )
+    for command in (check, free):
+        _protocol_filters(command, bind_scope=False)
+        command.set_defaults(protocol="tcp")
     inspect = commands.add_parser(
         "inspect", help="show all visible owners and details for a port"
     )
@@ -289,6 +353,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     for command in (
         scan,
+        check,
+        free,
         inspect,
         doctor,
         watch,
@@ -380,6 +446,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "scan" and args.sort == "endpoints" and args.group != "process":
         parser.error("scan --sort endpoints requires --group process")
+    if args.command == "check":
+        from portsweep.conflicts import MAX_PORTS
+
+        if len(args.ports) > MAX_PORTS:
+            parser.error(f"check accepts at most {MAX_PORTS} requested ports")
+        if args.include_local_identifiers and not args.json:
+            parser.error("check --include-local-identifiers requires --json")
+    if args.command == "free":
+        from portsweep.conflicts import MAX_CANDIDATES
+
+        if not args.suggest and any(
+            value is not None for value in (args.address, args.port_range, args.count)
+        ):
+            parser.error("free --address, --range and --count require --suggest")
+        if args.suggest and args.pid is not None:
+            parser.error("free --pid cannot be combined with --suggest")
+        if args.count is not None and not 1 <= args.count <= MAX_CANDIDATES:
+            parser.error(f"free --count must be between 1 and {MAX_CANDIDATES}")
 
     def console(**kwargs) -> Console:
         colorless = args.no_color or "NO_COLOR" in os.environ
@@ -395,17 +479,29 @@ def main(argv: list[str] | None = None) -> int:
         return output
 
     stdout = console()
-    if args.command in ("kill", "cleanup"):
+    if args.command == "check" or (args.command == "free" and args.suggest):
+        from portsweep import conflict_cli
+
+        try:
+            if args.command == "check":
+                return conflict_cli.check(stdout, console(stderr=True), args)
+            return conflict_cli.suggest(stdout, args)
+        except KeyboardInterrupt:
+            console(stderr=True).print("Interrupted.")
+            return 130
+    if args.command in ("kill", "cleanup", "free"):
         from portsweep import management_cli
         from portsweep.management import ActionError
         from portsweep.storage import StorageError
 
         try:
-            return (
-                management_cli.kill(stdout, args)
-                if args.command == "kill"
-                else management_cli.cleanup(stdout, args)
-            )
+            if args.command == "free":
+                from portsweep import conflict_cli
+
+                return conflict_cli.free(stdout, args)
+            if args.command == "kill":
+                return management_cli.kill(stdout, args)
+            return management_cli.cleanup(stdout, args)
         except (ActionError, StorageError) as exc:
             console(stderr=True).print(str(exc))
             return 1

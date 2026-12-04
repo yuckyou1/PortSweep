@@ -71,6 +71,8 @@ Review candidates indicate a service worth manual review. Uptime, binding scope 
 
 Phase A scan separates collection, selection, and rendering. One socket inventory supplies the observed count and coverage. `ScanFilters` selects matching rows, and `ProcessGroup` aggregates verified PID and creation-time pairs. Rendering and RSS aggregation use the matching subset. Simple scans request names and RSS without fetching executable paths or account names. Grouped and development views use the collector’s existing detailed metadata for service hints. These views make no network requests, persist no results, and do not feed filters into management authorization.
 
+Phase B `PortView` indexes passive observations by protocol, port, and address context. `check` scopes owner metadata reads to the requested ports within one enumeration. Candidate selection skips process metadata, rejects every indexed direct or possible overlap, and uses a bounded range. Guided `free` selects against the same management snapshot that supplies its impact plan. It shares `kill`’s preview, pin, confirmation, execution, and outcome path. Candidate and check results supply no authorization for management.
+
 | Command | Behavior |
 | --- | --- |
 | `scan [--group endpoint or process] [--compact] [filters]` | Point-in-time inventory with matching and full observed counts. |
