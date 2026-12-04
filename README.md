@@ -1,15 +1,16 @@
-# PortSweep
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logo-dark.png">
+  <img src="assets/branding/logo-light.png" alt="PortSweep" width="440">
+</picture>
 
-Find the services you forgot were running.
+**Find the services you forgot were running.**
 
 [![PyPI version](https://img.shields.io/pypi/v/portsweep)](https://pypi.org/project/portsweep/)
 [![CI status](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml)
 [![Tested on Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11%20to%203.14-blue)](docs/platforms.md)
 [![MIT license](https://img.shields.io/github/license/yuckyou1/PortSweep)](LICENSE)
 
-When a development server says “address already in use,” PortSweep shows what is listening, which process owns it, and where it is bound. PortSweep is a lightweight, local-first CLI for discovering forgotten background services, auditing listening ports, tracking observed network activity, and safely reclaiming ports.
-
-Use it on the machine you want to inspect. It reads local OS socket and process tables and sends no probes to remote hosts. A foreground watch can record local history so you can review a listener with evidence, then preview and explicitly authorize cleanup if you decide to stop it.
+When a dev server says “address already in use,” PortSweep shows what is listening, where it is bound, and which process owns it. Record sampled activity locally, then review the evidence and preview the impact before authorizing cleanup. PortSweep reads local OS tables without network probes.
 
 ## Install
 
@@ -19,67 +20,27 @@ For an isolated command-line installation with [pipx](https://github.com/pypa/pi
 
 ```console
 pipx install portsweep
-portsweep --version
 ```
 
 To install into an activated virtual environment with pip:
 
 ```console
 python -m pip install portsweep
-portsweep --version
 ```
 
-The [v0.1.0 release](https://github.com/yuckyou1/PortSweep/releases/tag/v0.1.0) includes the wheel, source distribution, and SHA-256 checksums.
+Check your installation with `portsweep --version`. See the [v0.1.0 release](https://github.com/yuckyou1/PortSweep/releases/tag/v0.1.0) for the wheel and checksums or [install from source](#install-from-source).
 
-### Install from source
+## See it in action
 
-```console
-git clone https://github.com/yuckyou1/PortSweep.git
-cd PortSweep
-python -m venv .venv
-```
+[![PortSweep terminal demo on Windows. Discover and inspect a listener, preview two affected endpoints, confirm termination, and verify the port release.](assets/branding/terminal-demo.gif)](assets/branding/terminal-demo.gif)
 
-On Windows PowerShell:
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install .
-.\.venv\Scripts\portsweep.exe --version
-```
-
-On Linux or macOS:
-
-```sh
-.venv/bin/python -m pip install .
-.venv/bin/portsweep --version
-```
-
-Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install a locally built wheel, use `python -m pip install dist/portsweep-0.1.0-py3-none-any.whl`. See the [build instructions](docs/release.md#prepare-the-artifacts) for the build commands.
-
-## See what owns a port
+This redacted capture uses the published v0.1.0 CLI and a disposable Windows loopback listener. [Read the transcript](assets/branding/terminal-demo.md) or [run a disposable demo](examples/README.md).
 
 ```console
 portsweep scan
 portsweep scan --non-loopback
 portsweep inspect 5432/tcp
 portsweep doctor
-```
-
-The following is a condensed, redacted run of the [disposable Windows demo](examples/README.md). The port and PID are replaced with placeholders.
-
-```text
-$ portsweep scan --tcp
-TCP  127.0.0.1:<port>  PID <pid>  Loopback
-$ portsweep inspect <port>/tcp
-PID: <pid>
-$ portsweep watch --tcp --port <port> --record --duration 0.1
-TCP observed (1)
-$ portsweep idle --port <port> --explain
-Recent TCP activity observed
-$ portsweep kill <port> --tcp --pid <pid> --dry-run
-Dry run. No termination attempted.
-$ portsweep kill <port> --tcp --pid <pid> --yes
-Termination requested for PID <pid>. Verifying outcome.
-Original process exited. The requested bindings are no longer observed.
 ```
 
 ## Observe, review, and export
@@ -127,6 +88,32 @@ To remove PortSweep, use `pipx uninstall portsweep` for a pipx installation or `
 
 ## Contribute
 
+Share feedback in [GitHub Discussions](https://github.com/yuckyou1/PortSweep/discussions) or see the [v0.2.0 backlog](docs/roadmap.md).
+
 Read the [CLI reference](docs/cli.md), [contribution guide](CONTRIBUTING.md), or [security reporting policy](SECURITY.md).
 
 Released under the [MIT License](LICENSE).
+
+### Install from source
+
+```console
+git clone https://github.com/yuckyou1/PortSweep.git
+cd PortSweep
+python -m venv .venv
+```
+
+On Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\portsweep.exe --version
+```
+
+On Linux or macOS:
+
+```sh
+.venv/bin/python -m pip install .
+.venv/bin/portsweep --version
+```
+
+Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install a locally built wheel, use `python -m pip install dist/portsweep-0.1.0-py3-none-any.whl`. See the [build instructions](docs/release.md#prepare-the-artifacts) for the build commands.
