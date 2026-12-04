@@ -2,7 +2,7 @@
 
 Phases A through E on `develop/v0.2.0` add grouped inventory, passive port preflight, guided resolution, opt-in project and Docker context, local snapshots and diffs, and the optional terminal dashboard. Phase F focuses on release-candidate stabilization and platform validation.
 
-[Phase A implementation, measurements, and validation](phase-a.md) · [Phase B implementation, measurements, and validation](phase-b.md) · [Phase C implementation, measurements, and validation](phase-c.md) · [Phase D implementation, measurements, and validation](phase-d.md)
+[Phase A implementation, measurements, and validation](phase-a.md) · [Phase B implementation, measurements, and validation](phase-b.md) · [Phase C implementation, measurements, and validation](phase-c.md) · [Phase D implementation, measurements, and validation](phase-d.md) · [Phase E implementation, measurements, and validation](phase-e.md)
 
 | Priority | Work | Completion check |
 | --- | --- | --- |
