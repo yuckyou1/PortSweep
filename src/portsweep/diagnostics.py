@@ -2,7 +2,6 @@
 
 import os
 import platform
-import sys
 from pathlib import Path
 
 import psutil
@@ -11,19 +10,7 @@ from rich.text import Text
 
 from portsweep.inventory import collect, read_owner
 from portsweep.output import ACCENT, literal
-
-
-def _state_directory() -> Path:
-    home = Path.home()
-    if sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
-        return base / "PortSweep"
-    if sys.platform == "darwin":
-        return home / "Library/Application Support/PortSweep"
-    base = Path(os.environ.get("XDG_STATE_HOME") or home / ".local/state")
-    if not base.is_absolute():
-        base = home / ".local/state"
-    return base / "portsweep"
+from portsweep.paths import state_directory as _state_directory
 
 
 def _directory_status(directory: Path) -> str:
@@ -84,26 +71,24 @@ def show(console: Console, installed_version: str) -> None:
     )
 
     console.print()
-    console.print(
-        "Configuration: built-in defaults; Phase 1 reads no user configuration file."
-    )
+    console.print("Configuration: built-in defaults.")
     try:
         import sqlite3
     except ImportError:
-        console.print("Future storage: Python SQLite support is unavailable.")
+        console.print("History storage: Python SQLite support is unavailable.")
     else:
-        console.print(f"Future storage: SQLite {sqlite3.sqlite_version} available.")
+        console.print(f"History storage: SQLite {sqlite3.sqlite_version} available.")
     try:
         directory = _state_directory()
     except RuntimeError:
         console.print(
-            "Planned history path unavailable: the user home directory could not be resolved."
+            "History database path unavailable: the user home directory could not be resolved."
         )
     else:
         console.print(
-            Text(f"Planned history: {literal(str(directory / 'history.sqlite3'))}")
+            Text(f"History database: {literal(str(directory / 'history.sqlite3'))}")
         )
         console.print(
             f"Path check: {_directory_status(directory)}. Write access was not tested."
         )
-    console.print("Phase 1 does not write history.")
+    console.print("Recording requires watch --record.")

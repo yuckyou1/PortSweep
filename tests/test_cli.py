@@ -210,7 +210,7 @@ def test_doctor_reports_restricted_platform_without_creating_state(
     out = capsys.readouterr().out
     assert "Socket collection: Denied" in out
     assert "Limited socket visibility" in out
-    assert "Future storage: SQLite" in out and "history.sqlite3" in out.replace(
+    assert "History storage: SQLite" in out and "history.sqlite3" in out.replace(
         "\n", ""
     )
     assert not expected.exists()

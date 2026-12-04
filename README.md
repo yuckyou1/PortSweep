@@ -53,18 +53,43 @@ Socket visibility: available.
 
 Commands return 0 for usable results, including empty or partial inventories, 1 if socket enumeration prevents scan or inspection, and 2 for invalid arguments. `doctor` can report a denied or failed backend and still return a usable diagnostic.
 
+## Watch and history
+
+```console
+portsweep watch
+portsweep watch --interval 5 --port 5432 --tcp --duration 60
+portsweep watch --udp --non-loopback
+portsweep watch --record --duration 60
+portsweep history
+portsweep history --port 5432 --days 7
+portsweep history --days 30
+portsweep storage status
+portsweep storage prune --days 30 --dry-run
+portsweep storage prune --days 30
+```
+
+Watch samples in the foreground every two seconds by default. It prints a live view on an interactive terminal and writes one view per sample when redirected. `--duration` bounds the run, and Ctrl+C stops it and finalizes a recorded session when storage is available. A slow collection can skip a slot. The view separates missed slots, failed reads, and successful observations.
+
+A TCP match means the current socket table contains an established row that PortSweep can associate with a listener. A connection that lasts several polls can appear in several observations. Short connections can be missed. Partial coverage and ambiguous socket ownership can leave TCP activity unknown. PortSweep observes UDP bindings only. History shows observations and within-session spans with their gaps. It cannot establish continuous uptime between sessions or prove inactivity.
+
+**Recording is opt-in.** `watch` without `--record`, `history`, and `storage status` leave an absent database untouched. Recorded data includes local bindings, verified PID and creation time when available, process names, and sampled TCP activity flags. Executable paths, account names, RSS, and peer endpoints are excluded from history.
+
+The database is `history.sqlite3` under `%LOCALAPPDATA%\PortSweep` on Windows, `$XDG_STATE_HOME/portsweep` or `~/.local/state/portsweep` on Linux, and `~/Library/Application Support/PortSweep` on macOS. PortSweep creates private file and directory modes on Unix and uses inherited profile ACLs on Windows. Backups and copies follow their own permissions.
+
+The main database is capped at 64 MiB, with a transient SQLite rollback journal during writes. Recording stops with an error if the database needs more space. PortSweep suggests keeping 30 days and leaves deletion to you. Prune previews records older than the requested cutoff and asks for `yes`. Use `--dry-run` for preview only, or `--yes` to confirm in non-interactive use. SQLite reuses freed pages, so the file may stay the same size.
+
 ## Platform coverage and privacy
 
 - **Windows** is the validated platform. Standard-user tests cover IPv4 and IPv6 TCP and UDP loopback endpoints, IPv4 wildcard UDP, and ownership of those sockets. Protected processes and sandboxed applications can have restricted visibility.
 - **Linux** is best effort. psutil can silently omit restricted sockets, and the inventory is limited to the current network namespace.
 - **macOS** is best effort. The psutil system-wide backend normally denies unprivileged enumeration. `doctor` reports the restriction. See the [psutil capability notes](https://psutil.io/api/#psutil.net_connections).
 
-PortSweep reads local OS socket and process tables. It performs no network probes, telemetry, process termination, or system changes. It collects no process arguments, process environments, credentials, or packet payloads. Phase 1 keeps observations in memory. Inspect output may contain local addresses, account names, and executable paths. Share redacted copies. Service hints describe process-name and port evidence, and the local bind scope alone cannot establish reachability or vulnerability.
+PortSweep reads local OS socket and process tables. It performs no network probes, telemetry, process termination, or system changes. It collects no process arguments, process environments, credentials, or packet payloads. Inspect output may contain local addresses, account names, and executable paths. Share redacted copies. Service hints describe process-name and port evidence, and the local bind scope alone cannot establish reachability or vulnerability.
 
 ## Development and roadmap
 
 Install `-e ".[dev]"` in the virtual environment for local development. See [contributing](CONTRIBUTING.md) for test, lint, and build commands, and [security reporting](SECURITY.md) for vulnerability reports.
 
-Phase 1 covers current-state inventory and diagnostics. Phase 2 plans foreground watching, opt-in SQLite history, evidence-based review suggestions, and JSON/CSV reports. See the [architecture](docs/architecture.md) and [delivery plan](docs/delivery.md).
+Current builds include inventory, foreground monitoring, and opt-in history. Phase 3 will use this evidence for review suggestions and redacted export. See the [architecture](docs/architecture.md) and [delivery plan and measurements](docs/delivery.md).
 
 MIT licensed.

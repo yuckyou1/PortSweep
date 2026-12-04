@@ -1,6 +1,7 @@
 """Command-line entry point for PortSweep."""
 
 import argparse
+import math
 import os
 from importlib.metadata import version
 from shutil import get_terminal_size
@@ -9,6 +10,7 @@ from rich.console import Console
 
 from portsweep import diagnostics, output
 from portsweep.inventory import Scope, collect, sort_endpoints
+from portsweep.monitor import DEFAULT_INTERVAL
 
 
 def _port(value: str) -> tuple[int, str | None]:
@@ -25,6 +27,75 @@ def _port(value: str) -> tuple[int, str | None]:
             "use a port from 1 to 65535, optionally followed by /tcp or /udp"
         )
     return int(number), protocol or None
+
+
+def _watch_port(value: str) -> int:
+    number, protocol = _port(value)
+    if protocol is not None:
+        raise argparse.ArgumentTypeError(
+            "use a port number and select protocol with --tcp or --udp"
+        )
+    return number
+
+
+def _seconds(value: str) -> float:
+    try:
+        seconds = float(value)
+    except ValueError:
+        seconds = 0
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError("use a finite, positive number of seconds")
+    return seconds
+
+
+def _interval(value: str) -> float:
+    seconds = _seconds(value)
+    if not 1 <= seconds <= 86400:
+        raise argparse.ArgumentTypeError("interval must be between 1 and 86400 seconds")
+    return seconds
+
+
+def _days(value: str) -> int:
+    if (
+        not value.isascii()
+        or not value.isdecimal()
+        or len(value) > 5
+        or not 1 <= int(value) <= 36500
+    ):
+        raise argparse.ArgumentTypeError("use a whole number of days from 1 to 36500")
+    return int(value)
+
+
+def _no_color(command):
+    command.add_argument(
+        "--no-color",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="disable terminal colors",
+    )
+
+
+def _protocol_filters(command):
+    protocols = command.add_mutually_exclusive_group()
+    protocols.add_argument(
+        "--tcp",
+        dest="protocol",
+        action="store_const",
+        const="tcp",
+        help="show TCP listeners only",
+    )
+    protocols.add_argument(
+        "--udp",
+        dest="protocol",
+        action="store_const",
+        const="udp",
+        help="show UDP bindings only",
+    )
+    command.add_argument(
+        "--non-loopback",
+        action="store_true",
+        help="show wildcard and specific-interface bindings",
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -47,33 +118,26 @@ def _parser() -> argparse.ArgumentParser:
     doctor = commands.add_parser(
         "doctor", help="check platform capabilities and limitations"
     )
-    for command in (scan, inspect, doctor):
-        command.add_argument(
-            "--no-color",
-            action="store_true",
-            default=argparse.SUPPRESS,
-            help="disable terminal colors",
-        )
-    protocols = scan.add_mutually_exclusive_group()
-    protocols.add_argument(
-        "--tcp",
-        dest="protocol",
-        action="store_const",
-        const="tcp",
-        help="show TCP listeners only",
+    watch = commands.add_parser(
+        "watch", help="sample local endpoints and TCP activity in the foreground"
     )
-    protocols.add_argument(
-        "--udp",
-        dest="protocol",
-        action="store_const",
-        const="udp",
-        help="show UDP bindings only",
+    history = commands.add_parser(
+        "history", help="summarize previously recorded observations"
     )
-    scan.add_argument(
-        "--non-loopback",
-        action="store_true",
-        help="show wildcard and specific-interface bindings",
+    storage = commands.add_parser(
+        "storage", help="review or prune local history storage"
     )
+    actions = storage.add_subparsers(dest="storage_action", required=True)
+    status = actions.add_parser(
+        "status", help="show database location, size, version, and usage"
+    )
+    prune = actions.add_parser(
+        "prune", help="preview and explicitly delete older history"
+    )
+    for command in (scan, inspect, doctor, watch, history, storage, status, prune):
+        _no_color(command)
+    for command in (scan, watch):
+        _protocol_filters(command)
     scan.add_argument(
         "--sort",
         choices=("port", "memory", "uptime"),
@@ -81,6 +145,33 @@ def _parser() -> argparse.ArgumentParser:
         help="sort by port, or highest memory or longest uptime first",
     )
     inspect.add_argument("endpoint", type=_port, metavar="PORT[/tcp|/udp]")
+    watch.add_argument("--port", type=_watch_port, help="show a single local port")
+    watch.add_argument(
+        "--interval",
+        type=_interval,
+        default=DEFAULT_INTERVAL,
+        help=f"seconds between sample starts (default {DEFAULT_INTERVAL:g})",
+    )
+    watch.add_argument("--duration", type=_seconds, help="stop after this many seconds")
+    watch.add_argument(
+        "--record",
+        action="store_true",
+        help="record observations in the per-user history database",
+    )
+    history.add_argument("--port", type=_watch_port, help="show a single local port")
+    history.add_argument(
+        "--days", type=_days, default=7, help="UTC lookback in days (default 7)"
+    )
+    prune.add_argument(
+        "--days", type=_days, required=True, help="keep records from this many days"
+    )
+    confirmation = prune.add_mutually_exclusive_group()
+    confirmation.add_argument(
+        "--dry-run", action="store_true", help="only preview the deletion"
+    )
+    confirmation.add_argument(
+        "--yes", action="store_true", help="explicitly confirm deletion after preview"
+    )
     return parser
 
 
@@ -105,6 +196,19 @@ def main(argv: list[str] | None = None) -> int:
         return output
 
     stdout = console()
+    if args.command in ("watch", "history", "storage"):
+        from portsweep import history_cli
+        from portsweep.storage import StorageError
+
+        try:
+            if args.command == "watch":
+                return history_cli.watch(stdout, args)
+            if args.command == "history":
+                return history_cli.history(stdout, args.days, args.port)
+            return history_cli.manage(stdout, args)
+        except StorageError as exc:
+            console(stderr=True).print(str(exc))
+            return 1
     if args.command == "doctor":
         diagnostics.show(stdout, version("portsweep"))
         return 0

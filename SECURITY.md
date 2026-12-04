@@ -5,3 +5,5 @@ PortSweep 0.1.0 is a local development build. Public release support starts with
 Report vulnerabilities through [GitHub private vulnerability reporting](https://github.com/yuckyou1/PortSweep/security/advisories/new) when enabled. If the form is unavailable, ask the maintainers for a private contact channel through a public issue containing only that request.
 
 Include the affected version or commit, OS, relevant permissions, and a minimal reproduction. Use synthetic data in place of real usernames, executable paths, addresses or history.
+
+Opt-in local history contains timestamps, local bindings, process instance identities and names, and sampled activity flags. Keep history databases and rollback journals private. Unix modes are set when PortSweep creates the data directory and database. Windows inherits the profile directory's ACLs. Account compromise, administrator access, backups, and user-created copies are outside those protections. Pruning removes selected logical records. It does not guarantee forensic erasure.
