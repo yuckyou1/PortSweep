@@ -27,5 +27,6 @@ jobs:
       - run: python -m ruff format --check .
       - run: python -m pytest
       - run: python -m build
+      - run: python tools/normalize_sdist.py
       - run: python -m twine check --strict "dist/*"
       - run: python tools/smoke_wheel.py
