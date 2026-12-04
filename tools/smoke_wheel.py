@@ -1,0 +1,153 @@
+"""Install a wheel outside the checkout and exercise the portable CLI surface."""
+
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import venv
+from pathlib import Path
+
+PIP_VERSION = "26.3"
+
+
+def smoke(wheel: Path, wheelhouse: Path | None) -> None:
+    with tempfile.TemporaryDirectory(prefix="portsweep-smoke-") as directory:
+        root = Path(directory).resolve()
+        environment = root / "venv"
+        venv.EnvBuilder(with_pip=True).create(environment)
+        scripts = environment / ("Scripts" if os.name == "nt" else "bin")
+        launcher = scripts / ("portsweep.exe" if os.name == "nt" else "portsweep")
+        python = scripts / ("python.exe" if os.name == "nt" else "python")
+        options = (
+            ["--no-index", "--find-links", str(wheelhouse)]
+            if wheelhouse
+            else [
+                "--index-url",
+                "https://pypi.org/simple",
+            ]
+        )
+        env = dict(
+            os.environ,
+            HOME=str(root),
+            XDG_STATE_HOME=str(root / "state"),
+            LOCALAPPDATA=str(root / "profile"),
+            NO_COLOR="1",
+            COLUMNS="110",
+        )
+        for item in (f"pip=={PIP_VERSION}", str(wheel)):
+            subprocess.run(
+                [
+                    python,
+                    "-m",
+                    "pip",
+                    "--isolated",
+                    "--disable-pip-version-check",
+                    "install",
+                    *options,
+                    item,
+                ],
+                cwd=root,
+                env=env,
+                check=True,
+            )
+        subprocess.run([python, "-m", "pip", "check"], cwd=root, env=env, check=True)
+
+        def run(*args, expected=0):
+            result = subprocess.run(
+                args,
+                cwd=root,
+                env=env,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            if result.returncode != expected:
+                raise RuntimeError(
+                    f"{args[1:]} returned {result.returncode}: {result.stderr.strip()}"
+                )
+            return result.stdout
+
+        for command in (
+            "scan",
+            "inspect",
+            "doctor",
+            "watch",
+            "history",
+            "storage",
+            "idle",
+            "report",
+            "kill",
+            "cleanup",
+        ):
+            run(launcher, command, "--help")
+        assert run(launcher, "--version") == run(
+            python, "-I", "-m", "portsweep", "--version"
+        )
+        run(
+            python,
+            "-I",
+            "-c",
+            "import sys,portsweep; from pathlib import Path; assert Path(portsweep.__file__).is_relative_to(Path(sys.prefix))",
+        )
+        diagnosis = run(launcher, "doctor")
+        denied = sys.platform == "darwin" and "Socket collection: Denied" in diagnosis
+        if denied:
+            payload = json.loads(run(launcher, "report", "scan", expected=1))
+            assert payload["coverage"]["status"] == "denied"
+            run(launcher, "kill", "5432", "--dry-run", expected=1)
+            run(launcher, "watch", "--duration", "0.1", "--record", expected=1)
+            assert "1 samples / 0 observations" in run(launcher, "storage", "status")
+            print(
+                "Installed macOS smoke verified the unprivileged socket denial and history diagnostics."
+            )
+        else:
+            with socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen()
+                port = str(listener.getsockname()[1])
+                assert "Local inventory" in run(launcher, "scan", "--tcp")
+                assert "Loopback" in run(launcher, "inspect", port)
+                assert "Recording on" in run(
+                    launcher,
+                    "watch",
+                    "--port",
+                    port,
+                    "--tcp",
+                    "--duration",
+                    "0.1",
+                    "--record",
+                )
+                assert port in run(launcher, "history", "--port", port)
+                assert "schema 2" in run(launcher, "storage", "status")
+                assert "Samples: 0" in run(
+                    launcher, "storage", "prune", "--days", "30", "--dry-run"
+                )
+                assert "coverage" in run(launcher, "idle", "--port", port).lower() or (
+                    "Recent TCP activity" in run(launcher, "idle", "--port", port)
+                )
+                payload = json.loads(run(launcher, "report", "scan", "--port", port))
+                assert payload["records"] and all(
+                    row["pid"] is None for row in payload["records"]
+                )
+                run(launcher, "cleanup", "--dry-run")
+                assert listener.fileno() >= 0
+            print(
+                "Installed CLI smoke passed with an owned loopback listener and disposable history."
+            )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wheel", type=Path)
+    parser.add_argument("--wheelhouse", type=Path)
+    args = parser.parse_args()
+    wheels = (
+        [args.wheel] if args.wheel else sorted(Path("dist").glob("portsweep-*.whl"))
+    )
+    if len(wheels) != 1:
+        parser.error("Build one wheel in dist or pass --wheel explicitly.")
+    smoke(wheels[0].resolve(), args.wheelhouse.resolve() if args.wheelhouse else None)

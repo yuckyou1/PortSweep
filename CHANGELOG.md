@@ -2,6 +2,9 @@
 
 ## 0.1.0 — local development
 
+- Require exact flags for process and storage authorization, bind pruning to the previewed database, and reject unsafe history and Windows export paths.
+- Preserve mapped IPv6 evidence across Python patch versions and keep redirected watch output free of cursor controls.
+- Raise the build-system dependency floor, add clean-wheel CI smoke checks, and document platform validation and publication gates.
 - Add `kill` with impact previews, dry run, explicit authorization, pinned process identity, and post-action socket verification.
 - Add interactive `cleanup` with explicit PID selection and individual verified outcomes. Redirected cleanup remains preview-only.
 - Validate native Windows process handling against disposable loopback listeners, including declined and stale authorizations.

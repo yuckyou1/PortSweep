@@ -4,19 +4,28 @@ Find the services you forgot were running.
 
 When a new server reports “address already in use,” or a daemon keeps listening after you close your editor, PortSweep shows the local endpoint, its binding scope, and the process behind it. Use it to review what is listening on your workstation before deciding what to do.
 
+Record a foreground watch to collect local evidence, then use `idle --explain` to see which verified listeners deserve manual review. Export inventory or findings as redacted JSON or CSV. On validated Windows systems, a separate cleanup command can terminate a selected process after preview, authorization, and identity revalidation.
+
 ## Install from source
 
-Use Python 3.11 or newer. From a checkout on Windows:
+Use a current security-patched Python 3.11 or newer. From a checkout on Windows:
 
 ```powershell
 python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install .
 .\.venv\Scripts\portsweep.exe --version
 ```
 
 On Linux or macOS, use `.venv/bin/python` and `.venv/bin/portsweep`. Activate the environment to use `portsweep` directly. The package and executable are both named `portsweep`.
 
+To install a locally built wheel, run `python -m build` in the development environment and use `python -m pip install dist/portsweep-0.1.0-py3-none-any.whl` in a clean environment. Both `portsweep --version` and `python -m portsweep --version` work outside the checkout. See the [release checklist](docs/release.md) for build pins and the commands to verify after publication.
+
+Uninstall with `python -m pip uninstall portsweep` in the environment where it was installed. History remains on disk. To remove it, stop any running watches and use `portsweep storage status` to find the database before uninstalling. Back up anything you want to keep, then remove the PortSweep history database and its adjacent SQLite sidecars from that directory.
+
 ## Usage
+
+See the [full CLI reference](docs/cli.md). Run `python examples/demo.py` from a checkout with PortSweep installed to render a reproducible synthetic example.
 
 ```console
 portsweep scan
@@ -128,7 +137,7 @@ portsweep cleanup --non-loopback --days 7
 ## Platform coverage and privacy
 
 - **Windows** is the validated platform. Standard-user tests cover IPv4 and IPv6 TCP and UDP loopback endpoints, IPv4 wildcard UDP, and ownership of those sockets. Protected processes and sandboxed applications can have restricted visibility.
-- **Linux** is best effort. psutil can silently omit restricted sockets, and the inventory is limited to the current network namespace.
+- **Linux** inventory, watch, history, review, and reports were validated in non-root Docker on WSL2. Coverage remains partial because psutil can omit restricted sockets. Native Linux user-scope management remains unverified.
 - **macOS** is best effort. The psutil system-wide backend normally denies unprivileged enumeration. `doctor` reports the restriction. See the [psutil capability notes](https://psutil.io/api/#psutil.net_connections).
 
 Inventory, review, reports, and monitoring read local OS socket and process tables. Process management is limited to separately authorized `kill` and `cleanup` actions. PortSweep performs no network probes or telemetry and collects no process arguments, process environments, credentials, or packet payloads. Inspect output may contain local addresses, account names, and executable paths. Share redacted copies. Service hints describe process-name and port evidence, and the local bind scope alone cannot establish reachability or vulnerability.

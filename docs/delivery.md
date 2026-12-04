@@ -6,7 +6,8 @@
 2. **Phase 2 — Monitoring and history.** Add foreground `watch`, conservative TCP attribution, explicit opt-in SQLite recording, `history`, and previewed manual pruning.
 3. **Phase 3 — Review and reporting.** Add verified, single-session review findings and versioned redacted JSON/CSV reports. Developer trials, cross-platform validation and naming checks remain public release gates.
 4. **Phase 4 — Explicit cleanup.** Deliver current-owner impact previews, handle-bound authorization, native Windows process management, and independent post-action verification. Review suggestions alone never authorize an action.
-5. **Phase 5 — Release hardening.** Validate Linux management on supported live hosts, run hosted compatibility checks, and exercise process restarts, partial visibility, and multi-target cleanup under load. Complete public naming and artifact review before release.
+5. **Phase 5 — Release hardening.** Audit authorization, storage and packaging. Validate Windows actions and Linux container behavior. Prepare the hosted compatibility matrix and publication checklist.
+6. **Phase 6 — Publication gates.** Run hosted CI on the final commit, confirm naming and owner approval, and publish only the verified archives. Native Linux management and macOS claims require evidence from those environments.
 
 ## Testing strategy
 
@@ -78,6 +79,21 @@ Seven disposable children, each with one TCP loopback listener and one UDP loopb
 | Exit wait and post-action inventory, included above | 407 ms | 375–625 ms |
 | Total measured workflow | 1,700 ms | 1,502–2,096 ms |
 
+## Phase 5 performance
+
+Measured on Windows 11 build 26300 with Python 3.12.3, psutil 7.2.2, and 16 logical CPUs. Times are medians from short local runs. The fixed SQLite fixture used 160 bindings, 40 verified process instances, and 50 samples. Windows action measurements target five disposable loopback children and exclude user input and CLI startup.
+
+| Workflow | Median |
+| --- | ---: |
+| Fresh CLI version / fresh scan | 423 ms / 874 ms |
+| Kernel socket-table read / enriched collection | 1.26 ms / 374 ms |
+| Per-PID metadata read, 340 calls | 10.59 ms |
+| Fixed-fixture SQLite write / history aggregation | 3.63 ms / 11.72 ms |
+| Fixed-fixture review classification / history JSON generation | 44.91 ms / 17.97 ms |
+| Termination workflow / post-action verification | 959 ms / 250 ms |
+
+Two-second foreground watch produced 13 samples in 26 seconds, at 18.69% of one logical core, 32.98 MiB median sampled RSS, and 5.55 ms median writes. Five-second watch produced six samples, at 7.45% CPU, 33.05 MiB median RSS, and 8.09 ms median writes. Both runs had zero failed or missed samples. Host load and visible endpoint counts varied. The results are broadly comparable to earlier phases, and the default stays at two seconds to preserve sampling frequency. Metadata lookup remains the largest measured collector cost. Identity checks remain intact and have no cross-snapshot cache.
+
 ## Acceptance criteria
 
 - A standard Windows user can discover owned IPv4 and IPv6 TCP listeners and UDP bindings and inspect their associated process details. Missing metadata, disappearing PIDs and duplicate-looking rows produce usable, correctly qualified results.
@@ -90,6 +106,6 @@ Seven disposable children, each with one TCP loopback listener and one UDP loopb
 
 ## GitHub and PyPI release strategy
 
-Phase 4 remains local and uses the existing 0.1.0 development version. Before a public release, repeat the exact-name PyPI check and use the official repository URL to distinguish unrelated namesakes. Enable private vulnerability reporting and make CI checks required on the default branch when repository settings permit.
+Phase 5 prepares the local 0.1.0 candidate. See the [release checklist](release.md), [security audit](security-audit.md), and [platform validation](platforms.md). Hosted CI and explicit owner approval remain required before publication.
 
 Build a wheel and sdist from a reviewed release commit. Run strict metadata validation and install the resulting artifacts in clean environments to smoke-test both CLI entry points. Review artifact contents for unintended files and record checksums. Rehearse the publish-and-install path with TestPyPI on explicit approval. Use GitHub Releases with a matching version tag and changelog. For production PyPI, use a dedicated GitHub environment with review and PyPI Trusted Publishing via OIDC. Give identity-token permission only to that job and publish the same verified artifacts. Start public development releases only after the MVP acceptance gates are met. [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/)

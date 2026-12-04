@@ -1,0 +1,15 @@
+name: Feature request
+description: Describe a PortSweep workflow you want to improve
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Describe the workflow and what is missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired result
+      description: Describe what would make the workflow work better.

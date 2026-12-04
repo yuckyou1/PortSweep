@@ -1,0 +1,17 @@
+name: Bug report
+description: Report an unexpected PortSweep result
+body:
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Observed and expected behavior
+      description: Use synthetic or redacted endpoints. Send security findings through SECURITY.md.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal reproduction
+      description: Include PortSweep and Python versions, OS, account privileges, and commands used.
+    validations:
+      required: true

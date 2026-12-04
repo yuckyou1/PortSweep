@@ -1,0 +1,11 @@
+# Platform validation
+
+| Area | Windows 11 | Linux in Docker Desktop on WSL2 | macOS |
+| --- | --- | --- | --- |
+| Inventory, watch, history, review, reports | Tested with a standard user and disposable IPv4/IPv6 endpoints. | Tested in a non-root Debian Python container, with no network and private temporary storage. Socket coverage is partial. | No local runtime available. Applicable hosted CI is prepared. |
+| Management | Live tests use pinned Windows handles on disposable children. Both Windows modes use immediate termination. | Kernel PID descriptors and both signals tested on disposable children. PortSweep itself refused management in the container cgroup. Native Linux user-scope actions remain unverified. | Management blocked. The psutil system-wide socket backend normally denies unprivileged enumeration. |
+| Installation | Clean wheel verified outside the source directory. | Offline wheel installation verified inside the container. | Clean-wheel smoke test prepared in CI for either inventory or a permitted denial. |
+
+The Windows reference run used Python 3.12.3. The Linux check used Python 3.12.16 and the WSL2 kernel `5.15.167.4-microsoft-standard-WSL2` under Docker Engine 29.9.3. The Docker result is container validation, not native Linux or an interactive Linux user-scope management sign-off. No Windows features were enabled and no system configuration was changed.
+
+The proposed hosted matrix covers Windows, Ubuntu, and macOS with Python 3.11, 3.12, 3.13, and 3.14. It has not run successfully yet. Windows action tests require an interactive, non-service token. Hosted service-only sessions skip those live cases explicitly while retaining the synthetic management checks. macOS inventory tests recognize the documented unprivileged denial. The Windows and Linux local results do not imply validation of every matrix entry.
