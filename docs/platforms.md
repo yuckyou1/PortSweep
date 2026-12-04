@@ -1,10 +1,12 @@
 # Platform validation
 
-The development branch supports verified local project paths on Windows fixed drives and approved Linux filesystem types. It supports Docker Desktop named pipes on Windows and verified Unix sockets on Linux. Review the Phase C report for local validation and restrictions.
+The development branch supports verified local project paths on Windows fixed drives and approved Linux filesystem types. It supports Docker Desktop named pipes on Windows and verified Unix sockets on Linux. [Phase C validation and restrictions](phase-c.md#validation)
 
 | Area | Windows 11 | Linux in Docker Desktop on WSL2 | macOS |
 | --- | --- | --- | --- |
 | Inventory, watch, history, review, reports | Tested with a standard user and disposable IPv4/IPv6 endpoints. | Tested in a non-root Debian Python container, with no network and private temporary storage. Socket coverage is partial. | No local runtime available. Applicable hosted CI is prepared. |
+| Project context | Tested with disposable listeners on a local fixed drive. | Tested with disposable listeners in the container’s local temporary filesystem. | Local path verification unsupported. |
+| Docker context | Tested with Docker Desktop’s local Linux Engine named pipe. | Local Unix-socket verification tested in isolation. Native Linux daemon integration unverified. | Local Docker integration unsupported. |
 | Management | Live tests use pinned Windows handles on disposable children. Both Windows modes use immediate termination. | Kernel PID descriptors and both signals tested on disposable children. PortSweep itself refused management in the container cgroup. Native Linux user-scope actions remain unverified. | Management blocked. The psutil system-wide socket backend normally denies unprivileged enumeration. |
 | Installation | Clean wheel verified outside the source directory. | Offline wheel installation verified inside the container. | Clean-wheel smoke test prepared in CI for either inventory or a permitted denial. |
 

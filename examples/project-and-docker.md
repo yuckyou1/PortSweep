@@ -13,6 +13,15 @@ portsweep free 3000 --dry-run
 
 Two listeners launched from separate directories containing `pyproject.toml` can have different project hints even if both runtime names are Python. `--show-paths` includes an inferred root in terminal output. When multiple roots are plausible, use the verified PID and socket details to investigate before acting.
 
+## Compare resource use
+
+```console
+portsweep projects --sort memory
+portsweep scan --group process --sort memory
+```
+
+Sort projects by known RSS for their verified listener processes, then use the grouped scan to inspect individual processes. The project total counts each verified listener process once. Workers without visible listeners can fall outside it.
+
 ## Docker port conflict
 
 ```console

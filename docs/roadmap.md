@@ -2,7 +2,7 @@
 
 Phases A through C on `develop/v0.2.0` add grouped inventory, passive port preflight, guided resolution, and opt-in project and Docker context. Phase D will add privacy-conscious snapshots and diffs before dashboard work.
 
-[Phase A implementation, measurements, and validation](phase-a.md) · [Phase B implementation, measurements, and validation](phase-b.md)
+[Phase A implementation, measurements, and validation](phase-a.md) · [Phase B implementation, measurements, and validation](phase-b.md) · [Phase C implementation, measurements, and validation](phase-c.md)
 
 | Priority | Work | Completion check |
 | --- | --- | --- |

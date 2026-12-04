@@ -5,11 +5,11 @@ Use `portsweep COMMAND --help` for arguments and defaults. All long options requ
 | Command | What it shows or changes |
 | --- | --- |
 | `scan [--group endpoint or process] [--compact] [filters]` | Current local bindings and associated processes. The observed count covers the whole snapshot. Matching counts and memory honor the selected filters. |
-| `check PORT [PORT ...] [--tcp or --udp] [--address IP] [--json]` | Passive preflight, TCP by default. |
-| `free PORT [--tcp or --udp] [--pid PID] [--dry-run]` | Guided selection, inspection, and explicit authorization. |
-| `free PORT --suggest [--tcp or --udp] [--address IP] [--range START-END] [--count N]` | Bounded, unreserved candidates based on one passive snapshot. |
-| `inspect PORT[/tcp or /udp] [--project] [--docker]` | Visible socket owners and opt-in project or Docker context. |
-| `projects [--path PATH] [--process NAME] [--port PORT] [--compact] [--sort name or memory] [--json]` | Group listeners by inferred project. |
+| `check PORT [PORT ...] [--tcp or --udp] [--address IP] [--json] [--docker]` | Passive preflight, TCP by default. |
+| `free PORT [--tcp or --udp] [--pid PID] [--dry-run] [--docker]` | Guided selection, inspection, and explicit authorization. |
+| `free PORT --suggest [--tcp or --udp] [--address IP] [--range START-END] [--count N] [--docker]` | Bounded, unreserved candidates based on one passive snapshot. |
+| `inspect PORT[/tcp or /udp] [--project [--show-paths]] [--docker]` | Visible socket owners and opt-in project or Docker context. |
+| `projects [--path PATH] [--process NAME] [--port PORT] [--compact] [--sort name or memory] [--json] [--show-paths]` | Group listeners by inferred project. |
 | `docker [--port HOSTPORT] [--project NAME] [--compact] [--json]` | List reported published mappings from approved local Docker. |
 | `doctor` | Socket collection, metadata capabilities, and local history location. |
 | `watch [--interval SECONDS] [--duration SECONDS] [--port PORT] [--tcp or --udp] [--non-loopback] [--record]` | Foreground samples. Two seconds by default. Only `--record` stores observations. |
