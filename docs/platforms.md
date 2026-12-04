@@ -9,3 +9,5 @@
 The Windows reference run used Python 3.12.3. The Linux check used Python 3.12.16 and the WSL2 kernel `5.15.167.4-microsoft-standard-WSL2` under Docker Engine 29.9.3. The Docker result is container validation, not native Linux or an interactive Linux user-scope management sign-off. No Windows features were enabled and no system configuration was changed.
 
 The hosted matrix covers Windows, Ubuntu, and macOS with Python 3.11, 3.12, 3.13, and 3.14. Windows action tests require an interactive, non-service token. Hosted service-only sessions skip those live cases explicitly while retaining the synthetic management checks. macOS inventory tests recognize the documented unprivileged denial. Check the workflow results for the specific commit under review. [Hosted CI runs](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml)
+
+The v0.2.0 Phase A inventory was checked locally on Windows and against an installed wheel in non-root, network-isolated Docker on WSL2. The new grouped scan integration covered owned TCP and UDP sockets in both environments. See the [Phase A results](phase-a.md#validation).

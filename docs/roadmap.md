@@ -2,6 +2,8 @@
 
 Phase A on `develop/v0.2.0` adds process-grouped inventory, compact output, and developer filters. Phase B will build passive port preflight and guided conflict resolution on that inventory. Project and container attribution, network-state snapshots, and the dashboard follow after those workflows are verified.
 
+[Phase A implementation, measurements, and validation](phase-a.md)
+
 | Priority | Work | Completion check |
 | --- | --- | --- |
 | 1 | Improve diagnostics for partial or denied socket visibility | Show what the current process can observe and distinguish a missing permission from an empty result. Cover Windows, Linux, and macOS in tests. |
