@@ -334,20 +334,22 @@ def history(console, days, port):
 def manage(console, args):
     path = _state_path()
     if args.storage_action == "status":
+        from portsweep import snapshot_store
+
         console.print("PortSweep / Storage", style=ACCENT)
         console.print(Text(f"Database: {literal(str(path))}"))
         console.print(
             f"Capacity {memory(storage.MAX_BYTES)} / suggested retention {storage.RETENTION_DAYS} days / "
             "manual pruning only."
         )
-        with storage.open_history(path) as db:
+        with storage.open_history(path, allow_legacy=True) as db:
             if db is None:
                 console.print("No history database.")
             else:
                 stats = storage.database_status(db)
                 console.print(
                     f"Size {memory(path.stat().st_size)} / reusable {memory(stats['reusable'])} / "
-                    f"schema {storage.SCHEMA_VERSION}"
+                    f"schema {storage.schema_version(db)}"
                 )
                 console.print(
                     f"{stats['sessions']} sessions ({stats['unfinalized']} unfinalized) / "
@@ -356,6 +358,11 @@ def manage(console, args):
                 console.print(
                     f"Oldest {_utc(stats['oldest'])} / Newest {_utc(stats['newest'])}"
                 )
+            named = snapshot_store.usage(db)
+            console.print(
+                f"Named snapshots: {named['snapshots']} / {snapshot_store.MAX_SNAPSHOTS}; "
+                f"logical payload {memory(named['snapshot_bytes'])} / {memory(snapshot_store.MAX_LOGICAL_BYTES)}."
+            )
         return 0
     cutoff = time.time() - args.days * DAY
     identity = storage.file_identity(path)

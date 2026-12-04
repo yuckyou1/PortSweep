@@ -2,6 +2,9 @@
 
 ## 0.2.0.dev0 — development
 
+- Capture, list, inspect, and explicitly delete named local snapshots in the existing SQLite database. New saves upgrade legacy storage while preserving recorded watch history.
+- Compare saved snapshots with current or saved inventories. Highlight exact binding observations, verified ownership changes, and supported binding transitions with coverage limits and redacted JSON.
+
 - Group listeners by bounded, identity-checked working-directory evidence. Add redacted JSON and opt-in project context to inspection.
 - Add optional, local-only Docker mappings to viewing and conflict workflows. Keep Docker-reported mappings separate from verified host socket ownership.
 - Extend shared-infrastructure protection to Docker helper names and recognized installation paths, independent of Docker availability.

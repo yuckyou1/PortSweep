@@ -126,7 +126,9 @@ def _native_field(process, field_name):
     return _read_field(read) if read is not None else None
 
 
-def read_owner(pid: int, observed: float, *, details: bool = True) -> Owner:
+def read_owner(
+    pid: int, observed: float, *, details: bool = True, include_memory: bool = True
+) -> Owner:
     """Read only allowed metadata and verify a fresh instance before attribution."""
     try:
         process = psutil.Process(pid)
@@ -140,7 +142,7 @@ def read_owner(pid: int, observed: float, *, details: bool = True) -> Owner:
             name = _native_field(process, "name")
             executable = _native_field(process, "exe") if details else None
             username = _read_field(process.username) if details else None
-            memory = _read_field(process.memory_info)
+            memory = _read_field(process.memory_info) if include_memory else None
 
         # A second instance bypasses the first object's cached creation time.
         if psutil.Process(pid).create_time() != created:
@@ -172,6 +174,7 @@ def collect(
     observe_activity: bool = False,
     details: bool | None = None,
     resolve_owners: bool = True,
+    owner_reader=None,
 ) -> Inventory:
     """Enumerate once and resolve each selected PID once per invocation."""
     if details is None:
@@ -252,6 +255,8 @@ def collect(
         if pid not in owners:
             if not resolve_owners:
                 owners[pid] = Owner(OwnerStatus.UNAVAILABLE)
+            elif owner_reader is not None:
+                owners[pid] = owner_reader(pid, observed)
             elif details:
                 owners[pid] = read_owner(pid, observed)
             else:

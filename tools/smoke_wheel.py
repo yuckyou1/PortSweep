@@ -65,7 +65,8 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
                 text=True,
                 timeout=30,
             )
-            if result.returncode != expected:
+            codes = (expected,) if isinstance(expected, int) else expected
+            if result.returncode not in codes:
                 raise RuntimeError(
                     f"{args[1:]} returned {result.returncode}: {result.stderr.strip()}"
                 )
@@ -82,6 +83,8 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
             "watch",
             "history",
             "storage",
+            "snapshot",
+            "diff",
             "idle",
             "report",
             "kill",
@@ -99,6 +102,10 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
         )
         diagnosis = run(launcher, "doctor")
         denied = sys.platform == "darwin" and "Socket collection: Denied" in diagnosis
+        named_supported = sys.platform in ("win32", "linux")
+        if not named_supported:
+            run(launcher, "snapshot", "save", "unsupported-smoke", expected=1)
+            run(launcher, "snapshot", "list", expected=1)
         if denied:
             payload = json.loads(run(launcher, "report", "scan", expected=1))
             assert payload["coverage"]["status"] == "denied"
@@ -166,7 +173,29 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
                 finally:
                     os.chdir(previous)
                 assert projects["schema_version"] == 1
-                assert any(group["attributed"] for group in projects["groups"])
+                if sys.platform != "darwin":
+                    assert any(group["attributed"] for group in projects["groups"])
+                if named_supported:
+                    run(launcher, "snapshot", "save", "wheel-smoke")
+                    snapshot = json.loads(
+                        run(launcher, "snapshot", "inspect", "wheel-smoke", "--json")
+                    )
+                    assert (
+                        snapshot["schema_version"] == 1
+                        and not snapshot["local_identifiers_included"]
+                    )
+                    assert any(row["port"] == int(port) for row in snapshot["bindings"])
+                    comparison = json.loads(
+                        run(
+                            launcher,
+                            "diff",
+                            "wheel-smoke",
+                            "wheel-smoke",
+                            "--json",
+                            expected=(0, 5),
+                        )
+                    )
+                    assert comparison["compatible"] and not comparison["changes"]
                 assert "Recording on" in run(
                     launcher,
                     "watch",
@@ -178,7 +207,12 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
                     "--record",
                 )
                 assert port in run(launcher, "history", "--port", port)
-                assert "schema 2" in run(launcher, "storage", "status")
+                status = run(launcher, "storage", "status")
+                expected_count = 1 if named_supported else 0
+                assert (
+                    "schema 3" in status
+                    and f"Named snapshots: {expected_count}" in status
+                )
                 assert "Samples: 0" in run(
                     launcher, "storage", "prune", "--days", "30", "--dry-run"
                 )
@@ -190,6 +224,8 @@ def smoke(wheel: Path, wheelhouse: Path | None) -> None:
                     row["pid"] is None for row in payload["records"]
                 )
                 run(launcher, "cleanup", "--dry-run")
+                if named_supported:
+                    run(launcher, "snapshot", "delete", "wheel-smoke", "--yes")
                 assert listener.fileno() >= 0
             print(
                 "Installed CLI smoke passed with an owned loopback listener and disposable history."

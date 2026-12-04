@@ -90,6 +90,16 @@ def _days(value: str) -> int:
     return int(value)
 
 
+def _snapshot_name(value: str) -> str:
+    from portsweep.snapshots import valid_name
+
+    if not valid_name(value):
+        raise argparse.ArgumentTypeError(
+            "use 1 to 48 ASCII letters, digits, underscores or hyphens, starting with a letter or digit"
+        )
+    return value
+
+
 def _no_color(command):
     command.add_argument(
         "--no-color",
@@ -204,6 +214,9 @@ class ExactArgumentParser(argparse.ArgumentParser):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, allow_abbrev=False, **kwargs)
+
+    def error(self, message):
+        super().error(output.literal(message))
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -394,7 +407,7 @@ def _parser() -> argparse.ArgumentParser:
             help="include local address, PID, process name and creation time",
         )
     storage = commands.add_parser(
-        "storage", help="review or prune local history storage"
+        "storage", help="review local storage or prune history"
     )
     actions = storage.add_subparsers(dest="storage_action", required=True)
     status = actions.add_parser(
@@ -402,6 +415,42 @@ def _parser() -> argparse.ArgumentParser:
     )
     prune = actions.add_parser(
         "prune", help="preview and explicitly delete older history"
+    )
+    snapshot = commands.add_parser(
+        "snapshot", help="save and manage named local inventories"
+    )
+    snapshots = snapshot.add_subparsers(dest="snapshot_action", required=True)
+    snap_save = snapshots.add_parser(
+        "save", help="capture and save the observed local inventory"
+    )
+    snap_list = snapshots.add_parser(
+        "list", help="list saved snapshots and their logical sizes"
+    )
+    snap_inspect = snapshots.add_parser("inspect", help="show a saved snapshot")
+    snap_delete = snapshots.add_parser(
+        "delete", help="preview and explicitly delete a snapshot"
+    )
+    for entry in (snap_save, snap_inspect, snap_delete):
+        entry.add_argument("name", type=_snapshot_name, metavar="NAME")
+    snap_inspect.add_argument("--json", action="store_true", help="print redacted JSON")
+    deletion = snap_delete.add_mutually_exclusive_group()
+    deletion.add_argument(
+        "--dry-run", action="store_true", help="preview without deleting"
+    )
+    deletion.add_argument(
+        "--yes",
+        action="store_true",
+        help="explicitly authorize deleting this named snapshot",
+    )
+    diff = commands.add_parser(
+        "diff", help="compare a saved snapshot with current or saved state"
+    )
+    diff.add_argument("baseline", type=_snapshot_name, metavar="BASELINE")
+    diff.add_argument("target", nargs="?", type=_snapshot_name, metavar="TARGET")
+    presentation = diff.add_mutually_exclusive_group()
+    presentation.add_argument("--json", action="store_true", help="print redacted JSON")
+    presentation.add_argument(
+        "--compact", action="store_true", help="use one line per change"
     )
     for command in (
         scan,
@@ -423,6 +472,12 @@ def _parser() -> argparse.ArgumentParser:
         report_scan,
         report_history,
         report_idle,
+        snapshot,
+        snap_save,
+        snap_list,
+        snap_inspect,
+        snap_delete,
+        diff,
     ):
         _no_color(command)
     for command in (scan, watch):
@@ -537,6 +592,10 @@ def main(argv: list[str] | None = None) -> int:
         return output
 
     stdout = console()
+    if args.command in ("snapshot", "diff"):
+        from portsweep import snapshot_cli
+
+        return snapshot_cli.run(stdout, console(stderr=True), args)
     if args.command == "projects":
         from portsweep import project_cli
 

@@ -1,5 +1,7 @@
 # Terminal demonstrations
 
+[Compare snapshots during a development stack lifecycle](network-changes.md) · [Inspect project and Docker context](project-and-docker.md)
+
 With PortSweep installed, run `python examples/demo.py` to render synthetic
 IPv4 TCP and IPv6 UDP inventory on any platform.
 

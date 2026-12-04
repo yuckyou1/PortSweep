@@ -4,6 +4,18 @@
 
 The v0.2.0 development scan layouts and process filters apply to the terminal `scan` command. `report scan` retains its endpoint-level records, existing filters, and default redaction.
 
+## Snapshot and diff JSON v1
+
+`snapshot inspect NAME --json` emits `schema_version`, `local_identifiers_included`, `snapshot`, `bindings`, and `limitations`. `diff BASELINE [TARGET] --json` emits `schema_version`, `local_identifiers_included`, `baseline`, `target`, `compatible`, `coverage`, `changes`, `summary`, and `limitations`. Both JSON documents are separate from `report` v1 and the on-disk snapshot version.
+
+Capture metadata includes `source`, `snapshot_schema_version`, `capture_started_at` and `capture_completed_at` in UTC, `duration_seconds`, `platform`, `scope`, `visibility`, `endpoint_count`, `fully_verified_bindings`, and `logical_bytes`. Live captures have null `logical_bytes`. The binding record includes `port`, `protocol`, `ip_version`, `binding_scope`, `observed_owner_rows`, `verified_owner_rows`, and `owner_statuses`.
+
+Each change has `classification`, `evidence`, `flags`, `before`, and `after`. An absent side is null. A correlated binding transition uses the same verified instance on both sides and can carry `address_family_changed`, `binding_scope_changed`, `new_wildcard_binding`, and `potentially_broader_local_binding`. Inspect and diff order observations by port, protocol, IP version, and normalized address internally. Redaction can make distinct same-scope bindings look identical in JSON. They remain distinct records.
+
+`coverage` includes comparability for socket visibility and verified process identity, plus diagnostics for each capture. `summary` counts `added`, `changed`, `not_observed`, `inconclusive_ownership`, and `unchanged`. An incompatible comparison has no change records. A collection, lookup, or unsupported saved schema error reports to stderr rather than emitting a comparison document.
+
+`local_identifiers_included` is always false. Snapshot names and IDs, addresses and zones, process PIDs, start times and names, and boot, namespace, and privilege markers are excluded. Use [the CLI reference](cli.md#network-state-comparison) for change labels and exit status behavior.
+
 | Document field | Meaning |
 | --- | --- |
 | `schema_version`, `source`, `generated_at` | Version 1, command source, and generation or inventory timestamp. |

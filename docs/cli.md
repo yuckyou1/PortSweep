@@ -16,6 +16,11 @@ Use `portsweep COMMAND --help` for arguments and defaults. All long options requ
 | `history [--port PORT] [--days DAYS]` | Recorded evidence. Seven-day default. |
 | `storage status` | History location, size, schema, and counts. |
 | `storage prune --days DAYS [--dry-run or --yes]` | Preview removal and require an interactive confirmation or the exact `--yes` flag. |
+| `snapshot save NAME` | Explicitly capture and save visible TCP and UDP bindings. |
+| `snapshot list` | Show saved names, times, coverage, and logical sizes. |
+| `snapshot inspect NAME [--json]` | Show a saved capture. JSON redacts local identifiers. |
+| `snapshot delete NAME [--dry-run or --yes]` | Preview and explicitly delete one capture. |
+| `diff BASELINE [TARGET] [--compact or --json]` | Compare a saved baseline with current or saved state. |
 | `idle [--port PORT] [--non-loopback] [--days DAYS] [--explain]` | Compare current verified listeners with recent single-session evidence. Use `--help` for configurable thresholds and sort options. |
 | `report scan, history, or idle [--format json or csv] [--output PATH]` | Export [versioned records](report-schema.md) to stdout or a new file. Default output is redacted. |
 | `kill PORT [--tcp or --udp] [--pid PID] [--dry-run or --yes] [--force] [--timeout SECONDS]` | [Preview and authorize](management.md) one current local process owner. |
@@ -98,5 +103,35 @@ A matching address, family, protocol, and port is reported as an exact visible b
 `inspect PORT --docker`, `check PORT ... --docker`, and `free PORT --docker` add the same independent mapping data. Check statuses and exit codes still describe host socket assessments. `free PORT --docker --suggest` also excludes reported published ports for the selected protocol. When Docker is unavailable it reports the limitation and bases candidates on host observations.
 
 `docker --json` schema v1 returns Docker status, socket coverage, and records with container state, a host-network flag, and host and target ports, protocol, binding scope, and exact-bind status. Container names, IDs, images, labels, and bind addresses are excluded. `check --docker --json` embeds this redacted structure under `docker`.
+
+## Network state comparison
+
+`snapshot save` collects visible IPv4 and IPv6 TCP listeners and UDP bindings. Names are case-sensitive, 1–48 ASCII characters, and start with a letter or digit. Use letters, digits, underscores, or hyphens. Duplicate names require a different name or explicit deletion first. Read-only operations leave the database untouched. `snapshot delete` previews one named capture and requires an interactive `yes` or the exact `--yes` flag. `--dry-run` shows the preview only.
+
+`diff BASELINE` collects current observations once. `diff BASELINE TARGET` compares two saved captures offline. The first name always identifies the baseline. Both modes suppress unchanged exact bindings and count them in the summary. Some unchanged bindings have unresolved owners. `--compact` keeps one line per change and shows the coverage summary. [Local snapshot lifecycle](storage.md)
+
+| Classification | Evidence |
+| --- | --- |
+| `newly_observed` | The exact binding key appears only in the target. The wildcard flag applies when the new binding is wildcard. |
+| `not_observed_in_target` | The baseline key was outside the target observations. With incomplete visibility or an uncertain context, the evidence is `limited_socket_visibility`. |
+| `process_instance_changed` | The exact key has a different single verified process instance on the same boot and in a comparable identity context. This can describe process replacement. |
+| `verified_ownership_changed` | The complete verified owner sets of a shared exact key differ. |
+| `binding_address_changed` | A single verified instance has exactly one observed binding for this port and protocol before and after, and coverage for that port permits correlation. Scope, family, and wildcard flags add detail to that record. |
+| `ownership_became_unavailable`, `ownership_became_available` | The exact key remains visible and complete owner verification changed. |
+| `ownership_indeterminate` | The evidence cannot compare the available owner sets. |
+
+Different platforms, collection scopes, or known Linux network namespaces on the same boot are incompatible. Missing boot, privilege, or namespace evidence can limit comparisons. Incomplete visibility always qualifies missing bindings. A localized missing address zone on a different port can still permit a verified binding transition. A wildcard binding can broaden local acceptance. Firewall, routing, and socket options affect reachability.
+
+| Exit code | Snapshot and diff behavior |
+| ---: | --- |
+| `0` | Successful operation, including an ordinary comparison with changes or a cancelled interactive deletion. |
+| `1` | Collection or storage failed, duplicate name, or deletion lacked explicit authorization. |
+| `2` | Invalid argument or name. |
+| `3` | A named snapshot was not found. |
+| `4` | The comparison or saved schema is incompatible. |
+| `5` | The comparison completed with limited socket visibility or an inconclusive owner change. Output can still contain useful observations. |
+| `130` | Interrupted. |
+
+[Snapshot and diff JSON v1](report-schema.md#snapshot-and-diff-json-v1) · [Developer examples](../examples/network-changes.md)
 
 Docker uses an approved local CLI. `DOCKER_CONTEXT` selects a named context; otherwise `DOCKER_HOST` takes priority over configured context. The combination of explicit `default` context and `DOCKER_HOST` is refused as ambiguous. The integration supports approved Windows Docker pipes and verified local Linux Unix sockets. TCP, SSH, HTTP, HTTPS, remote named pipes, and unverifiable endpoints are refused. [Docker CLI configuration](https://docs.docker.com/reference/cli/docker/#environment-variables) · [Container listing fields](https://docs.docker.com/reference/cli/docker/container/ls/#format-the-output---format)

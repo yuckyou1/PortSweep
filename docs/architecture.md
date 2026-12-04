@@ -41,8 +41,9 @@ Paths are `%LOCALAPPDATA%/PortSweep/history.sqlite3`, `$XDG_STATE_HOME/portsweep
 | `process_instance` | Verified PID and creation timestamp, with optional observed name. A process restart is a separate instance. |
 | `endpoint` | Protocol, IP version, local binding, scope and owner reference. Unverified endpoints are kept separate by session. |
 | `observation` | Endpoint visibility for a sample, owner status, and a TCP match, no match, or unknown flag. UDP has no activity flag. |
+| `named_snapshot` | Indexed name, identifier and capture metadata, with a bounded versioned payload containing exact bindings and minimal verified ownership information. |
 
-Schema version 2 uses an application ID and transactions for initialization and migrations. Each sample and its endpoint observations commit together. Indexes cover sample time, endpoint identity and port, and observation links. The main database uses a 64 MiB page budget. A full or locked database can stop recording while leaving committed observations intact. Readers open existing databases read-only. A rollback journal may exist briefly during a write. Finished sessions can be pruned once all their old observations qualify. Unfinalized session markers are kept, including while another process records. SQLite reuses pages from deleted observations.
+Database schema version 3 adds named snapshots to the application-ID database. Each watch sample commits with its observations and each named snapshot commits as one row. Indexes cover history queries, snapshot names, and capture order. The main database uses a 64 MiB page budget. A full or locked database can stop writes while leaving committed observations intact. Readers open existing databases read-only. A rollback journal may exist briefly during a write. Finished watch sessions can be pruned once all their old observations qualify. Unfinalized session markers are kept, including while another process records. SQLite reuses pages from deleted observations. [Storage, capacity, and migrations](storage.md)
 
 History reports first and last observation, verified owner identity, successful/eligible/activity sample counts, the last positive timestamp, coverage gaps, and spans within the recorded sessions. Span sums include intervals between observed slots in each session. They exclude elapsed time between sessions. “No TCP activity observed” refers only to available samples. A missing sample never supplies a negative observation.
 
@@ -66,6 +67,12 @@ The default policy needs 100 eligible samples, at least 1,800 seconds of eligibl
 | Unknown | Current socket or bind evidence cannot support a narrower conclusion. |
 
 Review candidates indicate a service worth manual review. Uptime, binding scope and RSS help users interpret findings. They do not supply evidence of inactivity or authorize a process action. Displayed RSS totals count each selected verified current process once.
+
+## Snapshot and diff interfaces
+
+`snapshots.capture()` collects one passive inventory, reads minimal owner metadata, and returns immutable `SnapshotSummary`, `Snapshot`, and `Binding` values. The exact key is protocol, IP version, normalized address including any reported IPv6 zone, and local port. Captures without a precise link-local zone report the affected protocol and port as a visibility gap internally. Unknown owners keep their observation status. `snapshot_store` handles indexed summaries, payloads and transactions. `network_diff.compare()` joins exact keys with dictionaries, indexes possible transitions by port and protocol, and returns ordered `Change` records and coverage metadata. Rich and JSON consume the same comparison. [Change rules and exit codes](cli.md#network-state-comparison)
+
+Phase E can call `inventory.collect()` and `inventory_view.group_processes()`, `projects.Attributor`, `docker_cli.capture()`, the `conflicts.PortView` assessments, and the existing management preview and authorization path. Use `snapshot_store.list_summaries()` for saved state and `network_diff.compare()` for changes. Keep collection and storage outside the render loop, and show freshness, coverage and permission state beside each result.
 
 ## Commands
 

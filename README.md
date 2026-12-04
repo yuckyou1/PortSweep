@@ -12,7 +12,7 @@
 
 When a dev server says “address already in use,” PortSweep shows what is listening, where it is bound, and which process owns it. Record sampled activity locally, then review the evidence and preview the impact before authorizing cleanup. PortSweep reads local OS tables without network probes.
 
-> This branch contains v0.2.0 development work. The installation commands below fetch the stable v0.1.0 release. [Install from source](#install-from-source) to try grouped scans, conflict checks, project attribution, and local Docker mappings.
+> This branch contains v0.2.0 development work. The installation commands below fetch the stable v0.1.0 release. [Install from source](#install-from-source) to try grouped scans, port preflight, project and Docker context, and named snapshots.
 
 ## Install
 
@@ -77,6 +77,16 @@ portsweep check 5432 --docker
 ```
 
 Project hints come from working-directory markers. Docker mappings come from a verified local Docker transport. Both provide context alongside host socket ownership. [Project and Docker workflows](examples/project-and-docker.md)
+
+### Compare before and after
+
+```console
+portsweep snapshot save before-dev
+portsweep diff before-dev
+portsweep snapshot list
+```
+
+Save a baseline before starting a development stack, then compare it with a fresh inventory. The diff reports newly observed bindings, changes in verified process instances, and possible binding transitions. Limited visibility qualifies missing bindings. Named snapshots stay in local SQLite, and JSON omits local identifiers. [Snapshot and diff workflows](examples/network-changes.md)
 
 ## Observe, review, and export
 

@@ -20,6 +20,8 @@ APPLICATION_ID = 0x50535750
 MAX_BYTES = 64 * 1024 * 1024
 RETENTION_DAYS = 30
 BUSY_SECONDS = 1
+HISTORY_SCHEMA_VERSION = 2
+SNAPSHOT_SCHEMA_VERSION = 3
 MIGRATIONS = (
     (
         """CREATE TABLE session (
@@ -65,6 +67,17 @@ MIGRATIONS = (
         "ALTER TABLE sample ADD COLUMN scope_changes INTEGER",
         "ALTER TABLE session ADD COLUMN trailing_gaps INTEGER NOT NULL DEFAULT 0",
     ),
+    (
+        """CREATE TABLE named_snapshot (
+            id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL UNIQUE COLLATE BINARY,
+            started REAL NOT NULL, finished REAL NOT NULL, duration REAL NOT NULL,
+            version INTEGER NOT NULL, platform TEXT NOT NULL, scope TEXT NOT NULL,
+            coverage TEXT NOT NULL, endpoint_count INTEGER NOT NULL,
+            verified_count INTEGER NOT NULL, logical_bytes INTEGER NOT NULL,
+            snapshot_data BLOB NOT NULL CHECK(length(snapshot_data) = logical_bytes)
+        )""",
+        "CREATE INDEX named_snapshot_capture ON named_snapshot(started DESC, name)",
+    ),
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -84,7 +97,7 @@ def safe_errors():
                 "History database is busy. Retry when the other operation finishes."
             )
         elif code == sqlite3.SQLITE_FULL:
-            message = "History storage limit or disk capacity reached. Review storage status and prune explicitly."
+            message = "Local storage limit or disk capacity reached. Review storage status, then prune history or delete a named snapshot explicitly."
         elif code in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
             message = "History database appears corrupt or is not a SQLite database."
         else:
@@ -96,7 +109,7 @@ def safe_errors():
         ) from exc
 
 
-def _version(db) -> int:
+def schema_version(db) -> int:
     return db.execute("PRAGMA user_version").fetchone()[0]
 
 
@@ -107,7 +120,7 @@ def _application(db) -> int:
 def _migrate(db):
     with db:
         db.execute("BEGIN IMMEDIATE")
-        version, app_id = _version(db), _application(db)
+        version, app_id = schema_version(db), _application(db)
         if app_id != APPLICATION_ID:
             if (
                 app_id
@@ -149,6 +162,8 @@ def _metadata(path: Path, *, directory: bool = False):
 
 
 def file_identity(path: Path) -> tuple[int, int] | None:
+    if sqlite3 is None:
+        raise StorageError("This Python installation has no SQLite support.")
     with safe_errors():
         if os.name == "nt" and not ordinary_windows_path(path):
             raise StorageError("History requires an ordinary local path.")
@@ -165,8 +180,9 @@ def open_history(
     write: bool = False,
     create: bool = False,
     expected_identity: tuple[int, int] | None = None,
+    allow_legacy: bool = False,
 ):
-    """Open read-only by default. Only explicit recording creates a database."""
+    """Open read-only by default. Recording and snapshot saving may create it."""
     if sqlite3 is None:
         raise StorageError("This Python installation has no SQLite support.")
     with safe_errors():
@@ -212,9 +228,11 @@ def open_history(
                 raise StorageError(
                     "The history path does not contain a PortSweep database."
                 )
-            if _version(db) != SCHEMA_VERSION:
+            version = schema_version(db)
+            supported = version in (HISTORY_SCHEMA_VERSION, SCHEMA_VERSION)
+            if not supported and not (allow_legacy and 0 < version < SCHEMA_VERSION):
                 raise StorageError(
-                    "History schema differs from this version. An explicit recorded watch can upgrade older databases."
+                    "History schema differs from this version. A recorded watch or snapshot save can upgrade older databases."
                 )
             yield db
 
