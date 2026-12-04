@@ -184,6 +184,18 @@ def test_no_color_environment_overrides_force_color(
     assert "\x1b" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("width", ["38", "76"])
+@pytest.mark.parametrize(
+    ("metric", "value"), [("memory", "2.0 KiB"), ("uptime", "2m 0s")]
+)
+def test_sort_metric_visible_on_narrow_terminals(
+    width, metric, value, mock_inventory, monkeypatch, capsys
+):
+    monkeypatch.setenv("COLUMNS", width)
+    assert cli.main(["scan", "--sort", metric, "--no-color"]) == 0
+    assert value in capsys.readouterr().out
+
+
 def test_doctor_reports_restricted_platform_without_creating_state(
     monkeypatch, capsys, tmp_path
 ):

@@ -12,3 +12,5 @@ dist/
 *.db-journal
 *.db-wal
 *.db-shm
+reports/
+scan-results/

@@ -58,8 +58,12 @@ def _notes(console: Console, inventory: Inventory) -> None:
         console.print(note)
 
 
-def _table(console: Console, endpoints: list[Endpoint], observed: float) -> None:
+def _table(
+    console: Console, endpoints: list[Endpoint], observed: float, order: str
+) -> None:
     wide = console.width >= 93
+    show_memory = wide or order == "memory"
+    show_uptime = wide or order == "uptime"
     table = Table(box=None, padding=(0, 1), pad_edge=False, header_style=ACCENT)
     table.add_column("Proto", no_wrap=True)
     table.add_column("Local address" if wide else "Local endpoint", overflow="fold")
@@ -67,8 +71,9 @@ def _table(console: Console, endpoints: list[Endpoint], observed: float) -> None
         table.add_column("Port", justify="right", no_wrap=True)
     table.add_column("PID", justify="right", no_wrap=True)
     table.add_column("Process", overflow="fold")
-    if wide:
+    if show_memory:
         table.add_column("RSS", justify="right", no_wrap=True)
+    if show_uptime:
         table.add_column("Uptime", justify="right", no_wrap=True)
     table.add_column("Binding", overflow="fold")
     for row in endpoints:
@@ -82,22 +87,21 @@ def _table(console: Console, endpoints: list[Endpoint], observed: float) -> None
                 literal(process.name) if process and process.name else UNKNOWN,
             )
         )
-        if wide:
-            values.extend(
-                (
-                    memory(process.rss if process else None),
-                    uptime(process.uptime(observed) if process else None),
-                )
-            )
+        if show_memory:
+            values.append(memory(process.rss if process else None))
+        if show_uptime:
+            values.append(uptime(process.uptime(observed) if process else None))
         values.append(str(row.scope))
         table.add_row(*(Text(value) for value in values))
     console.print(table)
 
 
-def scan(console: Console, endpoints: list[Endpoint], inventory: Inventory) -> None:
+def scan(
+    console: Console, endpoints: list[Endpoint], inventory: Inventory, order: str
+) -> None:
     console.print("PortSweep / Local inventory", style=ACCENT)
     if endpoints and console.width >= 62:
-        _table(console, endpoints, inventory.observed)
+        _table(console, endpoints, inventory.observed, order)
     elif endpoints:
         for row in endpoints:
             console.print(Text(f"{row.protocol.upper()}  {_address(row)}"))
@@ -107,7 +111,13 @@ def scan(console: Console, endpoints: list[Endpoint], inventory: Inventory) -> N
                 else UNKNOWN
             )
             pid = str(row.pid) if row.pid is not None else UNKNOWN
-            console.print(Text(f"  {row.scope} / PID {pid} / {process}"))
+            detail = f"  {row.scope} / PID {pid} / {process}"
+            if order == "memory":
+                detail += f" / RSS {memory(row.process.rss if row.process else None)}"
+            elif order == "uptime":
+                value = row.process.uptime(inventory.observed) if row.process else None
+                detail += f" / Uptime {uptime(value)}"
+            console.print(Text(detail))
     else:
         console.print("No visible endpoints match.")
 

@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
                 for row in endpoints
                 if row.scope in (Scope.WILDCARD, Scope.SPECIFIC)
             )
-        output.scan(stdout, sort_endpoints(endpoints, args.sort), inventory)
+        output.scan(stdout, sort_endpoints(endpoints, args.sort), inventory, args.sort)
     else:
         output.inspect(stdout, port, protocol, inventory)
     return 0

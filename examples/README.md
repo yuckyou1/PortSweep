@@ -1,11 +1,17 @@
-# Planned workflow
+# Local inventory examples
 
-These examples describe the MVP design. The Phase 0 executable supports help and version output.
+Review bindings outside loopback and check who owns a port:
 
 ```console
 portsweep scan --non-loopback
-portsweep inspect 8000/tcp
-portsweep watch --interval 2 --duration 300 --record
-portsweep history --since 24h
-portsweep report --source history --since 24h --format json --redact
+portsweep inspect 5432
+portsweep inspect 5432/tcp
 ```
+
+Investigate an empty or partial view:
+
+```console
+portsweep doctor
+```
+
+For a local transcript, use the ignored `scan-results/` or `reports/` directory. Redact account names, addresses, paths, and other workstation details before sharing.

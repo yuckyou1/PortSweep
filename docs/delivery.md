@@ -2,16 +2,29 @@
 
 ## Implementation sequence
 
-1. **Phase 1 — Windows inventory.** Implement the psutil collector, normalized model, PID-safe best-effort metadata, Rich tables, `scan`, `inspect`, `doctor`, and the non-loopback filter. Add dev-service hints and exercise the collector on Linux and macOS to establish coverage limits. Start with the psutil backend and prototype the macOS unprivileged fallback only after the Windows inventory works.
+1. **Phase 1 — Windows inventory.** Delivered local socket discovery, PID-reuse-aware metadata, bind classification, tentative service hints, and the `scan`, `inspect`, and `doctor` commands. Verified standard-user Windows collection using owned sockets. Linux and macOS remain best effort.
 2. **Phase 2 — Evidence and reporting.** Add foreground `watch`, explicit opt-in recording, SQLite migrations and retention, `history`, assessment rules, and JSON/CSV reporting. Validate thresholds against developer sessions and measure data volume before fixing the row cap.
-3. **Phase 3 — Release validation.** Resolve naming, close platform evidence gaps or document unsupported modes, confirm privacy and usability with developer trials, and prepare release artifacts.
+3. **Phase 3 — Release validation.** Recheck the public package name, close platform evidence gaps or document unsupported modes, confirm privacy and usability with developer trials, and prepare release artifacts.
 
 ## Testing strategy
 
-- Unit-test fake collector rows across address families, wildcard and scoped IPv6, shared endpoints, PID reuse, disappearing processes, inaccessible fields, permission failures and stable process totals. Test defensive rendering and CSV spreadsheet behavior with hostile process names.
-- Use loopback TCP listen/accept and UDP bind fixtures on OS-assigned ports. Run as a regular user where practical. Assert presence of owned fixtures and treat unrelated host rows as variable. Compare representative results manually against Windows netstat or TCPView, Linux ss, and macOS lsof. Confirm Linux restricted visibility and macOS unprivileged behavior explicitly.
-- Drive watch tests with a fake clock and deterministic observations. Cover short-lived TCP missed between polls, unattributed activity, gaps, interrupted writes, insufficient coverage and UDP exclusion. Test SQLite migration, transactional rollback, lock contention, retention and read-only history with temporary databases.
+- Phase 1 tests cover both address families, wildcard and scoped IPv6, shared endpoints, PID reuse, disappearing processes, inaccessible fields, permission failures, process totals, service hints, command behavior, and hostile terminal text.
+- Live tests create loopback TCP listeners and UDP bindings on ephemeral IPv4 and IPv6 ports. The wildcard check briefly binds an IPv4 UDP socket and sends or receives no traffic. Tests assert owned fixtures and treat unrelated host rows as variable. Compare Linux and macOS results against native tooling before claiming broader coverage.
+- Phase 2 tests should use a fake clock and deterministic observations for short-lived TCP, unattributed activity, gaps, interrupted writes, insufficient coverage and UDP exclusion. Test SQLite migrations, rollback, lock contention and retention, and verify spreadsheet formula neutralization.
 - Run Ruff, pytest, CLI smoke checks, wheel and sdist builds, and strict metadata checks in CI on Windows, Ubuntu and macOS with Python 3.11 and 3.14. Use explicit capability skips for genuinely unavailable host features and retain a supported Windows standard-user integration gate.
+
+## Phase 1 performance
+
+Measured on Windows 11 build 26300, AMD64, 16 logical CPUs, 15.7 GiB RAM, Python 3.12.3 and psutil 7.2.2, using a standard user token. The desktop had 159–161 distinct observed rows during collector measurements. There were 12 samples per measurement. Fresh CLI timing includes a new Python process, imports, collection, rendering to a null sink and process exit.
+
+| Measurement | Median | Observed range |
+| --- | ---: | ---: |
+| Collector in an already running process | 696 ms | 476–1,153 ms |
+| Fresh CLI scan | 1,510 ms | 1,125–2,742 ms |
+| Fresh CLI peak Windows working set | 28.4 MiB | 28.1–28.9 MiB |
+| Fresh Python with psutil memory measurement only | 16.8 MiB | 16.6–16.9 MiB |
+
+The median peak difference against that baseline was 11.6 MiB. These are observations from one workstation. Process access costs and system load affect the result.
 
 ## MVP acceptance criteria
 
@@ -23,6 +36,6 @@
 
 ## GitHub and PyPI release strategy
 
-Keep Phase 0 local. Before a public release, resolve the brand collision and repeat the exact-name PyPI check. Enable private vulnerability reporting and make CI checks required on the default branch when repository settings permit.
+Phase 1 remains local. Before a public release, repeat the exact-name PyPI check and use the official repository URL to distinguish unrelated namesakes. Enable private vulnerability reporting and make CI checks required on the default branch when repository settings permit.
 
 Build a wheel and sdist from a reviewed release commit. Run strict metadata validation and install the resulting artifacts in clean environments to smoke-test both CLI entry points. Review artifact contents for unintended files and record checksums. Rehearse the publish-and-install path with TestPyPI on explicit approval. Use GitHub Releases with a matching version tag and changelog. For production PyPI, use a dedicated GitHub environment with review and PyPI Trusted Publishing via OIDC. Give identity-token permission only to that job and publish the same verified artifacts. Start public development releases only after the MVP acceptance gates are met. [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/)
