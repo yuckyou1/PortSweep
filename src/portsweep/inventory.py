@@ -5,7 +5,7 @@ import math
 import socket
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 import psutil
@@ -67,6 +67,7 @@ class Inventory:
     observed: float
     coverage: str
     notes: tuple[str, ...] = ()
+    activity: dict[Endpoint, int | None] = field(default_factory=dict)
 
     @property
     def usable(self) -> bool:
@@ -99,7 +100,7 @@ def _read_field(read):
         return None
 
 
-def read_owner(pid: int, observed: float) -> Owner:
+def read_owner(pid: int, observed: float, *, details: bool = True) -> Owner:
     """Read only allowed metadata and verify a fresh instance before attribution."""
     try:
         process = psutil.Process(pid)
@@ -111,8 +112,8 @@ def read_owner(pid: int, observed: float) -> Owner:
                 return Owner(OwnerStatus.CHANGED)
 
             name = _read_field(process.name)
-            executable = _read_field(process.exe)
-            username = _read_field(process.username)
+            executable = _read_field(process.exe) if details else None
+            username = _read_field(process.username) if details else None
             memory = _read_field(process.memory_info)
 
         # A second instance bypasses the first object's cached creation time.
@@ -137,7 +138,11 @@ def read_owner(pid: int, observed: float) -> Owner:
 
 
 def collect(
-    *, protocol: str | None = None, port: int | None = None, probe: bool = False
+    *,
+    protocol: str | None = None,
+    port: int | None = None,
+    probe: bool = False,
+    observe_activity: bool = False,
 ) -> Inventory:
     """Enumerate once and resolve each selected PID once per invocation."""
     observed = time.time()
@@ -172,11 +177,27 @@ def collect(
 
     owners = {None: Owner(OwnerStatus.MISSING_PID)}
     endpoints = {}
+    established = set()
     for row in sockets:
         if row.family not in (socket.AF_INET, socket.AF_INET6) or not row.laddr:
             continue
         if row.type == socket.SOCK_STREAM and row.status == psutil.CONN_LISTEN:
             transport = "tcp"
+        elif (
+            observe_activity
+            and protocol != "udp"
+            and row.type == socket.SOCK_STREAM
+            and row.status == psutil.CONN_ESTABLISHED
+        ):
+            address, local_port = row.laddr
+            if port is None or port == local_port:
+                address, scope = classify_address(address, row.family)
+                if scope != Scope.UNKNOWN:
+                    # The peer tuple only distinguishes rows inside this collection.
+                    established.add(
+                        (row.family, address, local_port, row.pid, row.raddr)
+                    )
+            continue
         elif row.type == socket.SOCK_DGRAM:
             transport = "udp"
         else:
@@ -192,14 +213,79 @@ def collect(
         if key in endpoints:
             continue
         if pid not in owners:
-            owners[pid] = read_owner(pid, observed)
+            owners[pid] = (
+                read_owner(pid, observed, details=False)
+                if observe_activity
+                else read_owner(pid, observed)
+            )
         endpoints[key] = Endpoint(
             transport, row.family, address, local_port, pid, scope, owners[pid]
         )
 
-    return Inventory(
-        tuple(sort_endpoints(endpoints.values())), observed, coverage, notes
-    )
+    rows = tuple(sort_endpoints(endpoints.values()))
+    activity = _attribute(rows, established, coverage) if observe_activity else {}
+    return Inventory(rows, observed, coverage, notes, activity)
+
+
+def _matches(row: Endpoint, address: str) -> bool:
+    if row.scope != Scope.WILDCARD:
+        return row.address == address
+    if row.address.startswith("::ffff:") and not address.startswith("::ffff:"):
+        return False
+    _, _, zone = row.address.partition("%")
+    return not zone or address.endswith(f"%{zone}")
+
+
+def _attribute(rows, established, coverage: str) -> dict[Endpoint, int | None]:
+    """Classify snapshot evidence, retaining ambiguity and partial coverage."""
+    listeners = {}
+    activity = {}
+    for row in rows:
+        if row.protocol == "tcp":
+            listeners.setdefault((row.family, row.port), []).append(row)
+            activity[row] = (
+                0
+                if coverage == "Available"
+                and row.process
+                and row.scope != Scope.UNKNOWN
+                else None
+            )
+
+    hits = {}
+    uncertain = set()
+    for family, address, port, pid, peer in established:
+        bound = [
+            row for row in listeners.get((family, port), ()) if _matches(row, address)
+        ]
+        same_pid = [row for row in bound if row.pid == pid]
+        unknown_pid = any(row.pid is None for row in bound)
+        if (
+            peer
+            and pid is not None
+            and len(same_pid) == 1
+            and not unknown_pid
+            and same_pid[0].process is not None
+        ):
+            row = same_pid[0]
+            hits[row] = hits.get(row, 0) + 1
+        else:
+            uncertain.update(same_pid if same_pid and not unknown_pid else bound)
+        # Some dual-stack sockets can surface in the other address family.
+        # Cross-family evidence can invalidate a negative, never create a match.
+        if family == socket.AF_INET or address.startswith("::ffff:"):
+            other_family = (
+                socket.AF_INET6 if family == socket.AF_INET else socket.AF_INET
+            )
+            uncertain.update(
+                row
+                for row in listeners.get((other_family, port), ())
+                if row.scope == Scope.WILDCARD
+                and (row.pid is None or pid is None or row.pid == pid)
+            )
+    for row in uncertain:
+        activity[row] = None
+    activity.update(hits)
+    return activity
 
 
 def sort_endpoints(endpoints, order="port") -> list[Endpoint]:

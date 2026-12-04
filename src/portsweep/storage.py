@@ -1,0 +1,407 @@
+"""Bounded, local SQLite recording and history queries."""
+
+import os
+import socket
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from portsweep.inventory import Endpoint
+from portsweep.monitor import Finish, Sample
+
+try:
+    import sqlite3
+except ImportError:
+    sqlite3 = None
+
+APPLICATION_ID = 0x50535750
+MAX_BYTES = 64 * 1024 * 1024
+RETENTION_DAYS = 30
+BUSY_SECONDS = 1
+MIGRATIONS = (
+    (
+        """CREATE TABLE session (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, started REAL NOT NULL, ended REAL,
+            interval REAL NOT NULL, elapsed REAL, status TEXT NOT NULL, filters TEXT NOT NULL
+        )""",
+        """CREATE TABLE sample (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL
+              REFERENCES session(id) ON DELETE CASCADE,
+            slot INTEGER NOT NULL, utc REAL NOT NULL, elapsed REAL NOT NULL,
+            collection REAL NOT NULL, coverage TEXT NOT NULL, notes TEXT NOT NULL,
+            skipped INTEGER NOT NULL, UNIQUE (session_id, slot)
+        )""",
+        "CREATE INDEX sample_time ON sample(utc)",
+        """CREATE TABLE process_instance (
+            id INTEGER PRIMARY KEY, pid INTEGER NOT NULL, created REAL NOT NULL, name TEXT,
+            UNIQUE (pid, created)
+        )""",
+        """CREATE TABLE endpoint (
+            id INTEGER PRIMARY KEY, protocol TEXT NOT NULL, family INTEGER NOT NULL,
+            address TEXT NOT NULL, port INTEGER NOT NULL, scope TEXT NOT NULL, pid INTEGER,
+            process_id INTEGER REFERENCES process_instance(id),
+            unresolved_session INTEGER REFERENCES session(id)
+        )""",
+        """CREATE UNIQUE INDEX endpoint_identity ON endpoint (
+            protocol, family, address, port, coalesce(pid, 0), coalesce(process_id, 0),
+            coalesce(unresolved_session, 0)
+        )""",
+        "CREATE INDEX endpoint_port ON endpoint(port)",
+        "CREATE INDEX endpoint_process ON endpoint(process_id)",
+        """CREATE TABLE observation (
+            sample_id INTEGER NOT NULL REFERENCES sample(id) ON DELETE CASCADE,
+            endpoint_id INTEGER NOT NULL REFERENCES endpoint(id),
+            owner_status TEXT NOT NULL, activity INTEGER CHECK (activity IN (0, 1)),
+            PRIMARY KEY (sample_id, endpoint_id)
+        ) WITHOUT ROWID""",
+        "CREATE INDEX observation_endpoint ON observation(endpoint_id, sample_id)",
+    ),
+    (
+        "ALTER TABLE sample ADD COLUMN clock_changed INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE sample ADD COLUMN appeared INTEGER",
+        "ALTER TABLE sample ADD COLUMN disappeared INTEGER",
+        "ALTER TABLE sample ADD COLUMN scope_changes INTEGER",
+        "ALTER TABLE session ADD COLUMN trailing_gaps INTEGER NOT NULL DEFAULT 0",
+    ),
+)
+SCHEMA_VERSION = len(MIGRATIONS)
+
+
+class StorageError(Exception):
+    """An actionable storage failure without underlying SQL data."""
+
+
+@contextmanager
+def safe_errors():
+    try:
+        yield
+    except sqlite3.Error as exc:
+        code = (getattr(exc, "sqlite_errorcode", 0) or 0) & 0xFF
+        if code in (sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_BUSY):
+            message = (
+                "History database is busy. Retry when the other operation finishes."
+            )
+        elif code == sqlite3.SQLITE_FULL:
+            message = "History storage limit or disk capacity reached. Review storage status and prune explicitly."
+        elif code in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            message = "History database appears corrupt or is not a SQLite database."
+        else:
+            message = "History database operation failed. Check the path, permissions, and schema."
+        raise StorageError(message) from exc
+    except OSError as exc:
+        raise StorageError(
+            "History path is inaccessible. Check the per-user data directory."
+        ) from exc
+
+
+def _version(db) -> int:
+    return db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def _application(db) -> int:
+    return db.execute("PRAGMA application_id").fetchone()[0]
+
+
+def _migrate(db):
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        version, app_id = _version(db), _application(db)
+        if app_id != APPLICATION_ID:
+            if (
+                app_id
+                or version
+                or db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+            ):
+                raise StorageError(
+                    "The history path contains a database owned by another application."
+                )
+            db.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+        if version > SCHEMA_VERSION:
+            raise StorageError(
+                "History schema is newer than this version of PortSweep."
+            )
+        for revision, statements in enumerate(MIGRATIONS[version:], version + 1):
+            for sql in statements:
+                db.execute(sql)
+            db.execute(f"PRAGMA user_version = {revision}")
+
+
+@contextmanager
+def open_history(path: Path, *, write: bool = False, create: bool = False):
+    """Open read-only by default. Only explicit recording creates a database."""
+    if sqlite3 is None:
+        raise StorageError("This Python installation has no SQLite support.")
+    with safe_errors():
+        if path.is_symlink():
+            raise StorageError("History database symlinks are not supported.")
+        if create:
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError:
+                pass
+            else:
+                os.close(fd)
+        elif not path.exists():
+            yield None
+            return
+        mode = "rw" if write else "ro"
+        uri = f"{path.absolute().as_uri()}?mode={mode}"
+        with closing(sqlite3.connect(uri, uri=True, timeout=BUSY_SECONDS)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("PRAGMA trusted_schema = OFF")
+            if write:
+                page_size = db.execute("PRAGMA page_size").fetchone()[0]
+                db.execute(f"PRAGMA max_page_count = {max(1, MAX_BYTES // page_size)}")
+                if create:
+                    _migrate(db)
+            if _application(db) != APPLICATION_ID:
+                raise StorageError(
+                    "The history path does not contain a PortSweep database."
+                )
+            if _version(db) != SCHEMA_VERSION:
+                raise StorageError(
+                    "History schema differs from this version. An explicit recorded watch can upgrade older databases."
+                )
+            yield db
+
+
+def start_session(db, utc, interval, filters) -> int:
+    with db:
+        return db.execute(
+            "INSERT INTO session(started, interval, filters, status) VALUES (?, ?, ?, 'open')",
+            (utc, interval, filters),
+        ).lastrowid
+
+
+def finish_session(db, session_id: int, result: Finish):
+    with db:
+        db.execute(
+            "UPDATE session SET ended=?, elapsed=?, status=?, trailing_gaps=? WHERE id=?",
+            (
+                result.utc,
+                result.elapsed,
+                result.status,
+                result.trailing_gaps,
+                session_id,
+            ),
+        )
+
+
+def _endpoint_id(db, session_id: int, row: Endpoint, owners) -> int:
+    process_id = None
+    if (process := row.process) is not None:
+        key = (process.pid, process.created)
+        if key not in owners:
+            db.execute(
+                "INSERT INTO process_instance(pid, created, name) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                (*key, process.name[:256] if process.name else None),
+            )
+            owners[key] = db.execute(
+                "SELECT id FROM process_instance WHERE pid=? AND created=?", key
+            ).fetchone()[0]
+        process_id = owners[key]
+    values = (
+        row.protocol,
+        4 if row.family == socket.AF_INET else 6,
+        row.address,
+        row.port,
+        row.scope,
+        row.pid,
+        process_id,
+        session_id if process_id is None else None,
+    )
+    inserted = db.execute(
+        """INSERT INTO endpoint(protocol, family, address, port, scope, pid, process_id,
+                                unresolved_session)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING""",
+        values,
+    )
+    if inserted.rowcount:
+        return inserted.lastrowid
+    return db.execute(
+        """SELECT id FROM endpoint WHERE protocol=? AND family=? AND address=? AND port=?
+           AND coalesce(pid, 0)=coalesce(?, 0) AND coalesce(process_id, 0)=coalesce(?, 0)
+           AND coalesce(unresolved_session, 0)=coalesce(?, 0)""",
+        (*values[:4], *values[5:]),
+    ).fetchone()[0]
+
+
+def write_sample(db, session_id: int, sample: Sample):
+    """Commit coverage and all rows for a slot together."""
+    snapshot = sample.inventory
+    with db:
+        sample_id = db.execute(
+            """INSERT INTO sample(session_id, slot, utc, elapsed, collection, coverage, notes,
+                                  skipped, clock_changed, appeared, disappeared, scope_changes)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                session_id,
+                sample.slot,
+                sample.utc,
+                sample.elapsed,
+                sample.collection,
+                snapshot.coverage,
+                "; ".join(snapshot.notes),
+                sample.skipped,
+                sample.clock_changed,
+                sample.appeared if sample.comparable else None,
+                sample.disappeared if sample.comparable else None,
+                sample.scope_changes if sample.comparable else None,
+            ),
+        ).lastrowid
+        owners = {}
+        for row in snapshot.endpoints:
+            match = sample.activity(row)
+            db.execute(
+                """INSERT INTO observation(sample_id, endpoint_id, owner_status, activity)
+                   VALUES (?, ?, ?, ?)""",
+                (
+                    sample_id,
+                    _endpoint_id(db, session_id, row, owners),
+                    row.owner.status,
+                    None if match is None or row.protocol == "udp" else int(match > 0),
+                ),
+            )
+
+
+def database_status(db):
+    return db.execute(
+        """SELECT (SELECT count(*) FROM session) AS sessions,
+                  (SELECT count(*) FROM session WHERE status='open') AS unfinalized,
+                  (SELECT count(*) FROM observation) AS observations,
+                  (SELECT count(*) FROM sample) AS samples,
+                  (SELECT min(s.utc) FROM sample s JOIN observation o ON s.id=o.sample_id) AS oldest,
+                  (SELECT max(s.utc) FROM sample s JOIN observation o ON s.id=o.sample_id) AS newest,
+                  (SELECT freelist_count * page_size
+                   FROM pragma_freelist_count(), pragma_page_size()) AS reusable"""
+    ).fetchone()
+
+
+def summaries(db, cutoff: float, port: int | None):
+    return db.execute(
+        """WITH selected AS (
+               SELECT o.endpoint_id, o.activity, o.owner_status, s.session_id, s.slot,
+                      s.elapsed, s.utc, s.clock_changed
+               FROM observation o JOIN sample s ON s.id=o.sample_id JOIN endpoint e ON e.id=o.endpoint_id
+               WHERE s.utc >= ? AND (? IS NULL OR e.port=?)
+           ), windows AS (
+               SELECT endpoint_id, max(slot)-min(slot)+1 AS slots, max(elapsed)-min(elapsed) AS span
+               FROM selected GROUP BY endpoint_id, session_id
+           ), coverage AS (
+               SELECT endpoint_id, sum(slots) AS slots, sum(span) AS span
+               FROM windows GROUP BY endpoint_id
+           )
+           SELECT e.protocol, e.family, e.address, e.port, e.scope, e.pid, p.created, p.name,
+                  e.unresolved_session, min(s.utc) AS first, max(s.utc) AS last,
+                  count(*) AS samples, count(DISTINCT s.session_id) AS sessions,
+                  count(s.activity) AS eligible, sum(s.activity=1) AS hits,
+                  max(CASE WHEN s.activity=1 THEN s.utc END) AS last_hit,
+                  max(CASE WHEN s.clock_changed=0 THEN s.utc-p.created END) AS lifetime,
+                  group_concat(DISTINCT s.owner_status) AS owner_statuses, c.slots, c.span
+           FROM selected s JOIN endpoint e ON e.id=s.endpoint_id JOIN coverage c ON c.endpoint_id=e.id
+           LEFT JOIN process_instance p ON p.id=e.process_id
+           GROUP BY e.id ORDER BY e.port, e.protocol, e.family, e.address, e.pid, p.created,
+                                 e.unresolved_session""",
+        (cutoff, port, port),
+    )
+
+
+def coverage_summary(db, cutoff: float):
+    return db.execute(
+        """WITH windows AS (
+               SELECT session_id, count(*) AS samples, max(elapsed)-min(elapsed) AS span,
+                      sum(coverage='Partial') AS partial,
+                      sum(coverage NOT IN ('Available','Partial')) AS failed,
+                      sum(skipped) AS skipped, sum(clock_changed) AS clock_changes
+               FROM sample WHERE utc >= ? GROUP BY session_id
+           )
+           SELECT count(*) AS sessions, coalesce(sum(samples),0) AS samples,
+                  coalesce(sum(span),0) AS span, coalesce(sum(partial),0) AS partial,
+                  coalesce(sum(failed),0) AS failed, coalesce(sum(skipped),0) AS skipped,
+                  coalesce(sum(clock_changes),0) AS clock_changes,
+                  (SELECT coalesce(sum(trailing_gaps),0) FROM session WHERE ended >= ?) AS trailing,
+                  (SELECT count(*) FROM session WHERE status='open' AND
+                     (started >= ? OR id IN (SELECT session_id FROM windows))) AS unfinalized
+           FROM windows""",
+        (cutoff, cutoff, cutoff),
+    ).fetchone()
+
+
+def coverage_notes(db, cutoff: float):
+    return db.execute(
+        "SELECT DISTINCT notes FROM sample WHERE utc >= ? AND notes <> '' ORDER BY notes",
+        (cutoff,),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class PrunePlan:
+    cutoff: float
+    last_sample: int
+    last_session: int
+    samples: int
+    observations: int
+    sessions: int
+
+
+def preview_prune(
+    db, cutoff: float, *, last_sample=None, last_session=None
+) -> PrunePlan:
+    if last_sample is None:
+        last_sample = db.execute("SELECT coalesce(max(id),0) FROM sample").fetchone()[0]
+    if last_session is None:
+        last_session = db.execute("SELECT coalesce(max(id),0) FROM session").fetchone()[
+            0
+        ]
+    samples, observations, sessions = db.execute(
+        """SELECT
+          (SELECT count(*) FROM sample WHERE utc < ? AND id <= ?),
+          (SELECT count(*) FROM observation o JOIN sample s ON s.id=o.sample_id
+           WHERE s.utc < ? AND s.id <= ?),
+          (SELECT count(*) FROM session r WHERE r.ended < ? AND r.id <= ?
+           AND NOT EXISTS (SELECT 1 FROM sample s WHERE s.session_id=r.id
+                           AND (s.utc >= ? OR s.id > ?)))""",
+        (
+            cutoff,
+            last_sample,
+            cutoff,
+            last_sample,
+            cutoff,
+            last_session,
+            cutoff,
+            last_sample,
+        ),
+    ).fetchone()
+    return PrunePlan(cutoff, last_sample, last_session, samples, observations, sessions)
+
+
+def prune(db, plan: PrunePlan):
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        current = preview_prune(
+            db,
+            plan.cutoff,
+            last_sample=plan.last_sample,
+            last_session=plan.last_session,
+        )
+        if current != plan:
+            raise StorageError(
+                "History changed after the preview. Review a fresh prune preview."
+            )
+        db.execute(
+            "DELETE FROM sample WHERE utc < ? AND id <= ?",
+            (plan.cutoff, plan.last_sample),
+        )
+        db.execute(
+            "DELETE FROM endpoint WHERE NOT EXISTS (SELECT 1 FROM observation WHERE endpoint_id=endpoint.id)"
+        )
+        db.execute(
+            "DELETE FROM process_instance WHERE NOT EXISTS (SELECT 1 FROM endpoint WHERE process_id=process_instance.id)"
+        )
+        db.execute(
+            """DELETE FROM session WHERE ended < ? AND id <= ?
+               AND NOT EXISTS (SELECT 1 FROM sample WHERE session_id=session.id)""",
+            (plan.cutoff, plan.last_session),
+        )
