@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — local development
+## 0.1.0 — release candidate
 
 - Require exact flags for process and storage authorization, bind pruning to the previewed database, and reject unsafe history and Windows export paths.
 - Preserve mapped IPv6 evidence across Python patch versions and keep redirected watch output free of cursor controls.

@@ -1,0 +1,88 @@
+name: Publish to PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full approved release commit SHA
+        required: true
+        type: string
+      wheel_sha256:
+        description: Approved wheel SHA-256
+        required: true
+        type: string
+      sdist_sha256:
+        description: Approved source distribution SHA-256
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: pypi-publication
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Verify version tag, CI, and release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_COMMIT: ${{ inputs.commit }}
+          WHEEL_SHA256: ${{ inputs.wheel_sha256 }}
+          SDIST_SHA256: ${{ inputs.sdist_sha256 }}
+        run: |
+          set -euo pipefail
+          version=0.1.0
+          tag="v$version"
+          wheel="portsweep-$version-py3-none-any.whl"
+          sdist="portsweep-$version.tar.gz"
+          [[ "$GITHUB_REPOSITORY" == yuckyou1/PortSweep ]]
+          [[ "$GITHUB_REF" == "refs/tags/$tag" ]]
+          [[ "$APPROVED_COMMIT" == "$GITHUB_SHA" ]]
+          [[ "$WHEEL_SHA256" =~ ^[[:xdigit:]]{64}$ ]]
+          [[ "$SDIST_SHA256" =~ ^[[:xdigit:]]{64}$ ]]
+
+          successful=$(gh api --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch=main -f event=push -f status=success -f head_sha="$GITHUB_SHA" \
+            --jq '.total_count')
+          [[ "$successful" -ge 1 ]]
+          [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+            --json isDraft --jq '.isDraft')" == false ]]
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern "$wheel" --pattern "$sdist"
+          printf '%s  %s\n' "${WHEEL_SHA256,,}" "dist/$wheel" \
+            "${SDIST_SHA256,,}" "dist/$sdist" | sha256sum --check --strict
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: distributions
+        with:
+          name: verified-distributions
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+    outputs:
+      artifact-id: ${{ steps.distributions.outputs.artifact-id }}
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/portsweep/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact-id }}
+          path: dist/
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
