@@ -318,7 +318,9 @@ def test_capture_refuses_overflow_instead_of_persisting_truncated_view(
 ):
     from test_monitor import snapshot as inventory_fixture
 
-    oversized = inventory_fixture(*([history_endpoint()] * (snapshots.MAX_ROWS + 1)))
+    oversized = replace(
+        inventory_fixture(), endpoints=(history_endpoint(),) * (snapshots.MAX_ROWS + 1)
+    )
     monkeypatch.setattr(snapshots.inventory, "collect", lambda **_: oversized)
     assert cli.main(["snapshot", "save", "overflow"]) == 1
     assert "exceeds" in capsys.readouterr().err and not state.exists()
