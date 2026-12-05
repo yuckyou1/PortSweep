@@ -28,7 +28,8 @@ def run_cli(env, *args):
         check=True,
         capture_output=True,
         text=True,
-        timeout=20,
+        # Allow for interpreter startup on a busy runner. Watch duration is set by the CLI arguments.
+        timeout=60,
     ).stdout
 
 

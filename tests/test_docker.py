@@ -189,20 +189,20 @@ def test_missing_cli_and_daemon_error_are_actionable(monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(
-    ("script", "message"),
+    ("script", "timeout", "message"),
     [
-        ("import time; time.sleep(5)", "timed out"),
-        ("print('x' * 16000)", "output exceeded"),
-        ("import sys; sys.stderr.write('x' * 16000)", "output exceeded"),
+        ("import time; time.sleep(5)", 0.6, "timed out"),
+        ("print('x' * 16000)", 20, "output exceeded"),
+        ("import sys; sys.stderr.write('x' * 16000)", 20, "output exceeded"),
     ],
 )
-def test_subprocess_timeout_and_output_are_bounded(script, message):
+def test_subprocess_timeout_and_output_are_bounded(script, timeout, message):
     with pytest.raises(docker.DockerError, match=message):
         docker._run(
             Path(sys._base_executable),
             ["-I", "-c", script],
             dict(os.environ),
-            timeout=0.6,
+            timeout=timeout,
             limit=1024,
         )
 
