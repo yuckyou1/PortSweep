@@ -9,7 +9,7 @@ portsweep top --refresh 3
 portsweep top --no-color
 ```
 
-The core install is `python -m pip install .`. The locally built candidate wheel accepts the extra with `python -m pip install "dist/portsweep-0.2.0rc1-py3-none-any.whl[tui]"`. The `tui` extra uses Textual `>=8.2.8,<9`. [Windows Terminal acceptance](phase-g2.md#owner-acceptance)
+The core install is `python -m pip install .`. The locally built release wheel accepts the extra with `python -m pip install "dist/portsweep-0.2.0-py3-none-any.whl[tui]"`. The `tui` extra uses Textual `>=8.2.8,<9`. [Windows Terminal acceptance](release.md#owner-acceptance)
 
 Run `top` with interactive input and output. For a pipeline or a redirected file, choose `scan`, `check --json`, or another corresponding CLI command. Startup refuses redirected terminals with a plain error. Use `--no-color` or `NO_COLOR` for a monochrome terminal. Four seconds is the default refresh interval. The accepted range is 2–120 whole seconds. Below 110 columns, the selected-item summary moves below the table. As space permits, the table adds scope and TCP/UDP counts. Compact layouts show that information in the selection summary.
 

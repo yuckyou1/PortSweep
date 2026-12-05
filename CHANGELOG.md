@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0rc1 — release candidate
+## 0.2.0
 
 - Refine the dashboard with single-line search, cached selection details, responsive inventory columns, and a collapsible section for individual unresolved observations. Sort by known RSS by default and label action candidates as requiring review.
 - Identify recognized Hyper-V, WSL, and Docker Desktop infrastructure in the shared protection rules, alongside the existing native Windows checks.
@@ -22,6 +22,7 @@
 - Add compact and process-grouped scan views with PID and creation-time identity, bounded endpoint previews, service hints, and deduplicated RSS totals.
 - Filter observed bindings by process name, PID, port, minimum RSS, and development runtime evidence. Add name, PID, and grouped endpoint-count sorting.
 - Show the total observed endpoint count alongside filtered counts and preserve coverage and unresolved ownership in every layout.
+- Preserve recorded activity when snapshot writes migrate storage to schema 3. Back up the closed schema 2 database before upgrading if you may return to v0.1.0.
 
 ## 0.1.0 — released
 

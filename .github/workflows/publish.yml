@@ -39,7 +39,7 @@ jobs:
           SDIST_SHA256: ${{ inputs.sdist_sha256 }}
         run: |
           set -euo pipefail
-          version=0.1.0
+          version=0.2.0
           tag="v$version"
           wheel="portsweep-$version-py3-none-any.whl"
           sdist="portsweep-$version.tar.gz"

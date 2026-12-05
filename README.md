@@ -12,7 +12,7 @@
 
 When a dev server says “address already in use,” PortSweep shows what is listening, where it is bound, and which process owns it. Record sampled activity locally, then review the evidence and preview the impact before authorizing cleanup. PortSweep reads local OS tables without network probes.
 
-> This branch contains the v0.2.0 release candidate. Standard PyPI installs currently fetch v0.1.0. Use the reviewed `0.2.0rc1` wheel or [install from this branch](#install-from-source) to try grouped scans, port preflight, project and Docker context, named snapshots, and the optional dashboard.
+> This guide covers v0.2.0. The standard install commands fetch the version currently published on PyPI. [Install from source or use the reviewed v0.2.0 wheel](#install-from-source) to use this checkout's full command set.
 
 ## Install
 
@@ -30,13 +30,13 @@ To install into an activated virtual environment with pip:
 python -m pip install portsweep
 ```
 
-Check your installation with `portsweep --version`. See the [v0.1.0 release](https://github.com/yuckyou1/PortSweep/releases/tag/v0.1.0) for the wheel and checksums or [install from source](#install-from-source).
+Check your installation with `portsweep --version`. Find published wheels and checksums in [GitHub Releases](https://github.com/yuckyou1/PortSweep/releases) or [install from source](#install-from-source).
 
 ## See it in action
 
-[![PortSweep terminal demo on Windows. Discover and inspect a listener, preview two affected endpoints, confirm termination, and verify the port release.](assets/branding/terminal-demo.gif)](assets/branding/terminal-demo.gif)
+[![PortSweep v0.2.0 dashboard demonstration. Group processes, expand unresolved bindings, and inspect the impact of stopping a process.](assets/branding/dashboard-demo.gif)](assets/branding/dashboard-demo.gif)
 
-This redacted capture uses the published v0.1.0 CLI and a disposable Windows loopback listener. [Read the transcript](assets/branding/terminal-demo.md) or [run a disposable demo](examples/README.md).
+The capture uses the v0.2.0 dashboard with synthetic inventory, project, Docker, and snapshot data. The demo disables process actions. [Run the demo](examples/README.md) or read the [v0.2.0 release notes](docs/release-notes-v0.2.0.md).
 
 ```console
 portsweep scan
@@ -45,7 +45,7 @@ portsweep inspect 5432/tcp
 portsweep doctor
 ```
 
-On the development branch, group endpoints by verified process instance or narrow the inventory to the bindings relevant to a conflict.
+Group endpoints by verified process instance or narrow the inventory to the bindings relevant to a conflict.
 
 ```console
 portsweep scan --group process --compact --sort endpoints
@@ -152,7 +152,7 @@ Released under the [MIT License](LICENSE).
 
 ### Install from source
 
-For the release candidate features, check out `develop/v0.2.0` before installing. Use the reviewed candidate SHA if you need to reproduce a validated build.
+Check out the reviewed v0.2.0 source SHA to reproduce the validated build. The release-preparation branch is `develop/v0.2.0`.
 
 ```console
 git clone https://github.com/yuckyou1/PortSweep.git
@@ -175,4 +175,4 @@ On Linux or macOS:
 .venv/bin/portsweep --version
 ```
 
-Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install the reviewed candidate wheel, use `python -m pip install dist/portsweep-0.2.0rc1-py3-none-any.whl` or append `[tui]` to a quoted wheel path for the dashboard. Back up recorded history before the first schema 3 write if you may return to v0.1.0. [Release candidate instructions](docs/phase-g2.md) · [Storage migration](docs/storage.md#schema-and-migration)
+Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install the reviewed release wheel, use `python -m pip install dist/portsweep-0.2.0-py3-none-any.whl` or append `[tui]` to a quoted wheel path for the dashboard. Back up recorded history before the first schema 3 write if you may return to v0.1.0. [Release verification](docs/release.md) · [Storage migration](docs/storage.md#schema-and-migration)
