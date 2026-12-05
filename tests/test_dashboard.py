@@ -331,6 +331,44 @@ def test_preview_expiry_and_cancellation_fail_before_pinning(monkeypatch):
         data.execute_preview(data.Preview(plan, (), float("inf")), event)
 
 
+@pytest.mark.parametrize("key", ["escape", "slash"])
+def test_delayed_preview_cannot_interrupt_escape_or_search(monkeypatch, key):
+    row = binding(3000, 3141)
+    use_fixture(monkeypatch, row)
+    plan = management.prepare(
+        frame(row), (management.Request(row.port, row.protocol),), row.pid
+    )
+    entered, release = Event(), Event()
+
+    def delayed(_group):
+        entered.set()
+        assert release.wait(5)
+        return data.Preview(plan, (), float("inf"))
+
+    monkeypatch.setattr(data, "preview_process", delayed)
+    monkeypatch.setattr(
+        data, "execute_preview", lambda *_: pytest.fail("cancelled preview was used")
+    )
+
+    async def scenario():
+        app = Dashboard("fixture", interval=100)
+        async with app.run_test() as pilot:
+            await until(lambda: app.frame is not None)
+            await select_first(pilot)
+            await pilot.press("k")
+            try:
+                await until(entered.is_set)
+                await pilot.press(key)
+                if key == "slash":
+                    await pilot.press("3", "0", "0", "0", "enter")
+            finally:
+                release.set()
+            await until(lambda: "preview" not in app.jobs)
+            assert not isinstance(app.screen, Impact) and app.preview is None
+
+    asyncio.run(scenario())
+
+
 def test_quit_cancels_ui_delivery_while_local_collection_unwinds(monkeypatch):
     entered, release, finished = Event(), Event(), Event()
 

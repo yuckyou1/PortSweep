@@ -535,6 +535,10 @@ class Dashboard(App):
             self.auto_refresh()
 
     def action_search(self):
+        if "preview" in self.jobs:
+            self.invalidate_preview(
+                "Preview cancelled. Finish searching before requesting impact."
+            )
         self.widget("#search", Input).focus()
 
     def on_input_changed(self, event: Input.Changed):
@@ -560,6 +564,8 @@ class Dashboard(App):
         self.push_screen(Details("Keyboard shortcuts", HELP))
 
     def action_back(self):
+        if "preview" in self.jobs:
+            self.invalidate_preview("Preview cancelled. No termination attempted.")
         if isinstance(self.focused, Input):
             self.widget("#table", DataTable).focus()
         elif self.active == 3 and self.result is not None:
@@ -700,13 +706,17 @@ class Dashboard(App):
         if self.preview or "preview" in self.jobs or "action" in self.jobs:
             return
         key, epoch = data.group_key(item), self.view_epoch
+        request_epoch = self.preview_epoch
+        requested_frame = self.frame
 
         def resolved(preview, error):
             if (
                 epoch != self.view_epoch
+                or request_epoch != self.preview_epoch
                 or self.selection.get(0) != key
                 or self.collection_error
                 or len(self.screen_stack) != 1
+                or isinstance(self.focused, Input)
             ):
                 return
             if error:
@@ -716,7 +726,7 @@ class Dashboard(App):
                 self.set_notice("The selected process is no longer observed.")
                 return
             # An ordinary refresh could have completed while the preview worker ran.
-            if self.frame.observed > preview.plan.observed:
+            if self.frame is not requested_frame:
                 try:
                     management.revalidate(preview.plan, self.frame)
                 except management.ActionError:
@@ -724,6 +734,9 @@ class Dashboard(App):
                         "The selected ownership changed. Request a fresh preview."
                     )
                     return
+            if monotonic() >= preview.expires:
+                self.set_notice("The preview expired. Request it again.")
+                return
             self.open_impact(preview)
 
         self.start_job("preview", partial(data.preview_process, item), resolved)
