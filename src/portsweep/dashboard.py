@@ -38,12 +38,15 @@ from portsweep.snapshot_cli import LABELS
 
 VIEWS = ("Processes", "Projects", "Docker", "Changes")
 PAGE = 100
+SIDEBAR_AT = 110
+SIDEBAR_WIDTH = 34
 HELP = """1–4    Processes, Projects, Docker, Changes
 Up/Down, PgUp/PgDn    Browse rows
 [ and ]    Previous and next group of 100 rows
 Enter    Inspect highlighted row and expand details
 /    Search Processes by name, port:3000, or pid:1234
 s / f    Sort and filter Processes
+u    Expand or collapse unresolved observations; Enter also toggles the section
 r / p    Refresh current view / pause automatic inventory refresh
 k    Preview termination for a verified process
 a    Assess a selected process port and list candidate ports
@@ -57,24 +60,24 @@ All reachability and release statements are limited to observed evidence."""
 
 CSS = """
 Screen { background: $background; color: $text; }
-#heading { height: 1; padding: 0 1; color: $primary; text-style: bold; }
+#heading { height: 1; padding: 0 1; color: $primary; background: $surface; }
 #refresh-state, #summary, #notice, #keys, #page, #controls { padding: 0 1; height: auto; max-height: 2; }
 #refresh-state, #page, #controls { color: $text-muted; }
 #summary { text-style: bold; }
 #notice { color: $warning; }
-#nav { height: 2; padding: 0 1; }
-#nav Button { min-width: 11; width: auto; margin-right: 1; height: 1; border: none; background: $surface; }
-#nav Button.active { background: $boost; color: $primary; text-style: bold underline; }
+#nav { height: 1; padding: 0 1; }
+#nav Button { min-width: 9; width: auto; margin-right: 1; height: 1; border: none; background: $background; }
+#nav Button.active { background: $surface; color: $primary; text-style: bold underline; }
 #nav Button:focus { text-style: reverse bold; }
-#search { height: 3; margin: 0 1; border: tall $surface; }
-#search:focus { border: tall $primary; }
+#search { height: 1; margin: 0 1; padding: 0 1; border: none; background: $surface; }
+#search:focus { border: none; background: $panel; color: $primary; text-style: underline; }
 #body { height: 1fr; margin: 0 1; }
-#body DataTable { width: 1fr; height: 1fr; background: $background; }
+#body DataTable { width: 1fr; height: 1fr; background: $background; scrollbar-size: 1 1; }
 DataTable > .datatable--header { background: $surface; color: $text; text-style: bold; }
-DataTable > .datatable--cursor { background: $boost; color: $text; text-style: bold reverse; }
-#context { width: 34; height: 1fr; border-left: solid $surface; padding: 0 1; }
+DataTable > .datatable--cursor { background: $panel; color: $text; text-style: bold; }
+#context { width: 34; height: 1fr; border-left: solid $surface; padding: 0 1; scrollbar-size: 1 1; }
 .narrow #body { layout: vertical; }
-.narrow #context { width: 1fr; height: 4; border-left: none; border-top: solid $surface; }
+.narrow #context { width: 1fr; height: 5; border-left: none; border-top: solid $surface; }
 #keys { background: $surface; color: $text; }
 Dialog { align: center middle; background: $background 75%; }
 .sheet { width: 76; max-width: 96%; height: 90%; max-height: 28; background: $surface; border: solid $primary; padding: 0 1; }
@@ -124,6 +127,7 @@ class Dashboard(App):
         ("escape", "back", "Back"),
         ("s", "options('sort')", "Sort"),
         ("f", "options('protocol')", "Filter"),
+        ("u", "toggle_unresolved", "Unresolved observations"),
         ("r", "refresh_view", "Refresh"),
         ("p", "pause_refresh", "Pause"),
         ("question_mark", "help_screen", "Help"),
@@ -153,7 +157,7 @@ class Dashboard(App):
                 os.environ.pop("NO_COLOR", None)
             else:
                 os.environ["NO_COLOR"] = previous_no_color
-        accent = "#eeeeee" if monochrome else "#70ded1"
+        accent = "#eeeeee" if monochrome else "#72cfc6"
         warning = "#eeeeee" if monochrome else "#edc484"
         self.register_theme(
             Theme(
@@ -163,7 +167,7 @@ class Dashboard(App):
                 background="#11171b" if not monochrome else "#151515",
                 surface="#1b252c" if not monochrome else "#262626",
                 foreground="#edf0f1",
-                panel="#263238" if not monochrome else "#303030",
+                panel="#20383c" if not monochrome else "#343434",
                 warning=warning,
                 error="#ffaaa5" if not monochrome else "#eeeeee",
                 success=accent,
@@ -177,6 +181,7 @@ class Dashboard(App):
         self.active = 0
         self.filters = data.Filters()
         self.query_text = ""
+        self.unresolved_expanded = None
         self.frame = None
         self.collection_error = None
         self.paused = False
@@ -231,7 +236,11 @@ class Dashboard(App):
                 setattr(constants, name, value)
 
     def compose(self):
-        yield Static(f"PortSweep  {self.release}", id="heading", markup=False)
+        yield Static(
+            Text.assemble(("PortSweep", "bold"), (f"  {self.release}", "dim")),
+            id="heading",
+            markup=False,
+        )
         yield Static("Collecting local inventory…", id="refresh-state", markup=False)
         yield Static(id="summary", markup=False)
         with Horizontal(id="nav"):
@@ -260,8 +269,7 @@ class Dashboard(App):
         self.set_interval(1, self.paint_status)
 
     def on_resize(self):
-        if self.is_mounted and self.query("#table"):
-            self.paint()
+        self.call_after_refresh(self.paint)
 
     def on_unmount(self):
         self.stop.set()
@@ -275,7 +283,7 @@ class Dashboard(App):
             return False
         if isinstance(self.focused, Input):
             return action == "back"
-        if action in {"search", "options", "preview", "advice"}:
+        if action in {"search", "options", "preview", "advice", "toggle_unresolved"}:
             return self.active == 0
         if action in {"baseline", "compare", "snapshot_list", "new_snapshot"}:
             return self.active == 3
@@ -369,7 +377,11 @@ class Dashboard(App):
             self.frame, self.summary, self.full_groups = captured
             self.collection_error = None
             selected = self.selection.get(0)
-            if selected is not None and selected not in self.full_groups:
+            if (
+                selected is not None
+                and selected != data.UNRESOLVED_KEY
+                and selected not in self.full_groups
+            ):
                 self.selection.pop(0, None)
                 self.selection_lost = True
                 self.set_notice(
@@ -390,7 +402,11 @@ class Dashboard(App):
             self.request_inventory()
 
     def paint_status(self):
-        if self.stop.is_set():
+        if (
+            self.stop.is_set()
+            or not self.screen_stack
+            or not self.screen_stack[0].query("#refresh-state")
+        ):
             return
         if self.preview and monotonic() >= self.preview.expires:
             self.invalidate_preview("Confirmation expired. Request a new preview.")
@@ -429,7 +445,7 @@ class Dashboard(App):
         if self.summary:
             summary = self.summary
             rss = memory(summary.rss) if summary.rss_known else "—"
-            main = f"{summary.observed} bindings  {summary.verified} verified owners  {rss} known RSS  {summary.scopes[inventory.Scope.WILDCARD]} wildcard  {summary.unresolved} unresolved"
+            main = f"{summary.observed} bindings  ·  {summary.verified} verified owners  ·  {summary.unresolved} unresolved  ·  {rss} known RSS"
             if self.docker and not self.docker.error:
                 main += f"  {len(self.docker_data)} Docker mappings"
             self.widget("#summary").update(main)
@@ -544,6 +560,7 @@ class Dashboard(App):
     def on_input_changed(self, event: Input.Changed):
         if event.input.id == "search":
             self.query_text = event.value
+            self.unresolved_expanded = None
             self.page = 0
             self.paint()
 
@@ -554,6 +571,7 @@ class Dashboard(App):
     def action_options(self, section):
         def resolved(filters):
             if filters:
+                self.unresolved_expanded = None
                 self.filters = filters
                 self.page = 0
                 self.paint()
@@ -577,6 +595,16 @@ class Dashboard(App):
             self.page = next_page
             self.paint(follow_selection=False)
 
+    def action_toggle_unresolved(self):
+        index = self.entry_index.get(data.UNRESOLVED_KEY)
+        if index is None:
+            return
+        section = self.entries[index][1]
+        self.unresolved_expanded = not section.expanded
+        self.selection[0] = data.UNRESOLVED_KEY
+        self.selection_lost = False
+        self.paint()
+
     def current_item(self):
         key = self.selection.get(self.active)
         index = self.entry_index.get(key)
@@ -598,10 +626,12 @@ class Dashboard(App):
         self._select(event.row_key.value)
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected):
-        if self._select(event.row_key.value):
-            self.push_screen(
-                Details(VIEWS[self.active], self.detail_text(expanded=True))
-            )
+        if not self._select(event.row_key.value):
+            return
+        if self.active == 0 and self.selection[0] == data.UNRESOLVED_KEY:
+            self.action_toggle_unresolved()
+            return
+        self.push_screen(Details(VIEWS[self.active], self.detail_text(expanded=True)))
 
     def action_baseline(self):
         if self.result is None and (item := self.current_item()) is not None:
@@ -675,8 +705,14 @@ class Dashboard(App):
 
     def action_advice(self):
         item = self.current_item()
-        if item is None or self.collection_error:
-            self.set_notice("Select a row from a usable inventory first.")
+        if (
+            item is None
+            or isinstance(item, data.UnresolvedSection)
+            or self.collection_error
+        ):
+            self.set_notice(
+                "Select an individual observation from a usable inventory first."
+            )
             return
         row = item.endpoints[0]
         outcome, candidates = data.port_advice(
@@ -698,7 +734,12 @@ class Dashboard(App):
 
     def action_preview(self):
         item = self.current_item()
-        if item is None or item.process is None or self.collection_error:
+        if (
+            item is None
+            or isinstance(item, data.UnresolvedSection)
+            or item.process is None
+            or self.collection_error
+        ):
             self.set_notice(
                 "Select a verified current process before requesting impact."
             )
@@ -802,12 +843,19 @@ class Dashboard(App):
 
     def projection(self):
         if self.active == 0:
-            entries = (
-                data.select_groups(self.frame, self.query_text, self.filters)
-                if self.frame
-                else []
+            if not self.frame:
+                return []
+            expanded = self.unresolved_expanded
+            if expanded is None:
+                expanded = bool(
+                    self.query_text.strip()
+                    or self.filters.protocol
+                    or self.filters.scope
+                    or self.filters.development
+                )
+            return data.process_entries(
+                self.frame, self.query_text, self.filters, expanded
             )
-            return [(data.group_key(row), row) for row in entries]
         if self.active == 1:
             return [
                 ((rows[0][1].root or rows[0][1].method), (rows, stats))
@@ -831,17 +879,18 @@ class Dashboard(App):
 
     def table_columns(self, width):
         if self.active == 0:
-            fields = (
-                ("Process", 21),
-                ("PID", 8),
-                ("Ports / counts", 22),
-                ("Action", 11),
-            )
-            if width >= 120:
-                fields += (("Known RSS", 11),)
-            if width >= 134:
-                fields += (("Uptime", 10),)
-            return fields
+            available = width - 3 - (SIDEBAR_WIDTH if width >= SIDEBAR_AT else 0)
+            fields = [("PID", 7), ("Ports / bindings", 19)]
+            if available >= 65:
+                fields.append(("Known RSS", 9))
+            if available >= 85:
+                fields.append(("Scope", 9))
+            if available >= 109:
+                fields.append(("TCP/UDP", 9))
+            if available >= 54:
+                fields.append(("Management", 15))
+            remaining = available - 2 - sum(size + 2 for _, size in fields)
+            return (("Process", max(9, remaining)), *fields)
         if self.active == 1:
             return (
                 ("Inferred project", 23),
@@ -866,27 +915,49 @@ class Dashboard(App):
             )
         return (("Port", 11), ("Observed change", 31), ("Evidence", 20))
 
-    def table_cells(self, item, width):
+    def table_cells(self, item, columns):
         if self.active == 0:
+            if isinstance(item, data.UnresolvedSection):
+                marker = "▾" if item.expanded else "▸"
+                return tuple(
+                    {
+                        "Process": f"{marker} Unresolved",
+                        "Ports / bindings": f"{item.matching} endpoints",
+                        "Management": "Unverified",
+                    }.get(title, "")
+                    for title, _ in columns
+                )
             owner = item.process
             endpoints = item.endpoints
-            ports = tuple(
-                dict.fromkeys(f"{row.port}/{row.protocol}" for row in endpoints)
+            row = endpoints[0]
+            port_count = len({endpoint.port for endpoint in endpoints})
+            ports = (
+                f"{row.port}/{row.protocol.upper()}"
+                if len(endpoints) == 1
+                else f"{port_count} port{'s' if port_count != 1 else ''} / {len(endpoints)} binds"
             )
-            tcp = sum(row.protocol == "tcp" for row in endpoints)
-            counts = f" · {tcp}T/{len(endpoints) - tcp}U" if len(endpoints) > 1 else ""
             name = owner.name or "Unnamed process" if owner else "Unresolved owner"
-            base = (
-                name,
-                str(owner.pid if owner else endpoints[0].pid or "—"),
-                f"{ports[0]}{counts}",
-                data.capability(self.full_groups[data.group_key(item)]),
-            )
-            if width >= 120:
-                base += (memory(owner.rss) if owner else "—",)
-            if width >= 134:
-                base += (uptime(owner.uptime(self.frame.observed)) if owner else "—",)
-            return base
+            values = {
+                "Process": name,
+                "PID": str(owner.pid if owner else row.pid or "—"),
+                "Ports / bindings": ports,
+                "Known RSS": memory(owner.rss) if owner else "—",
+                "Management": data.capability(self.full_groups[data.group_key(item)]),
+            }
+            for title, _ in columns:
+                if title == "Scope":
+                    scopes = {endpoint.scope for endpoint in endpoints}
+                    values[title] = (
+                        str(next(iter(scopes))).replace(
+                            "Specific interface", "Interface"
+                        )
+                        if len(scopes) == 1
+                        else "Mixed"
+                    )
+                elif title == "TCP/UDP":
+                    tcp = sum(endpoint.protocol == "tcp" for endpoint in endpoints)
+                    values[title] = f"{tcp}/{len(endpoints) - tcp}"
+            return tuple(values[title] for title, _ in columns)
         if self.active == 1:
             rows, stats = item
             evidence = rows[0][1]
@@ -942,9 +1013,15 @@ class Dashboard(App):
         return (f"{binding.key.port}/{binding.key.protocol}", label, evidence)
 
     def paint(self, *, follow_selection=True):
+        if (
+            self.stop.is_set()
+            or not self.screen_stack
+            or not self.screen_stack[0].query("#table")
+        ):
+            return
         self.paint_status()
         table = self.widget("#table", DataTable)
-        self.screen_stack[0].set_class(self.size.width < 110, "narrow")
+        self.screen_stack[0].set_class(self.size.width < SIDEBAR_AT, "narrow")
         width = self.size.width
         for index in range(len(VIEWS)):
             self.widget(f"#view-{index}", Button).set_class(
@@ -954,6 +1031,19 @@ class Dashboard(App):
         self.entries = self.projection()
         self.entry_index = {key: index for index, (key, _) in enumerate(self.entries)}
         selected = self.entry_index.get(self.selection.get(self.active))
+        if (
+            self.active == 0
+            and (selected is None or not follow_selection)
+            and self.entries
+            and not self.selection_lost
+        ):
+            selected = min(self.page * PAGE, len(self.entries) - 1)
+            if (
+                self.entries[selected][0] == data.UNRESOLVED_KEY
+                and len(self.entries) > 1
+            ):
+                selected += 1
+            self.selection[self.active] = self.entries[selected][0]
         if follow_selection and selected is not None:
             self.page = selected // PAGE
         self.page = min(self.page, max(0, (len(self.entries) - 1) // PAGE))
@@ -961,7 +1051,13 @@ class Dashboard(App):
         rows = self.entries[first : first + PAGE]
         columns = self.table_columns(width)
         keys = tuple((self.active, key) for key, _ in rows)
-        values = tuple(self.table_cells(item, width) for _, item in rows)
+        values = tuple(self.table_cells(item, columns) for _, item in rows)
+
+        def cell(value, column):
+            result = Text(literal(value))
+            result.truncate(columns[column][1], overflow="ellipsis")
+            return result
+
         with table.prevent(DataTable.RowHighlighted, DataTable.RowSelected):
             if keys != self.painted or columns != self.columns:
                 table.clear(columns=columns != self.columns)
@@ -975,7 +1071,10 @@ class Dashboard(App):
                 ):
                     token = f"{self.table_revision}:{index}"
                     self.page_keys[token] = key
-                    table.add_row(*(Text(literal(value)) for value in cells), key=token)
+                    table.add_row(
+                        *(cell(value, column) for column, value in enumerate(cells)),
+                        key=token,
+                    )
                 self.painted, self.columns = keys, columns
             else:
                 for token, (old, new) in zip(
@@ -987,7 +1086,7 @@ class Dashboard(App):
                         zip(old, new, strict=True)
                     ):
                         if previous != value:
-                            table.update_cell(token, str(index), Text(literal(value)))
+                            table.update_cell(token, str(index), cell(value, index))
             if selected is not None and first <= selected < first + len(rows):
                 table.move_cursor(row=selected - first, animate=False)
         self.cell_values = values
@@ -1005,7 +1104,9 @@ class Dashboard(App):
             if self.filters.development:
                 parts.append("Development candidates")
             controls = "  |  ".join(parts)
-            keys = "/ Search  s Sort  f Filter  Enter Details  k Impact  a Port  r Refresh  p Pause  ? Help  q Quit"
+            keys = "/ Search  u Unresolved  Enter Inspect  k Impact  p Pause  ? Help  q Quit"
+            if self.size.width >= 120:
+                keys = "/ Search  s Sort  f Filter  u Unresolved  Enter Inspect  k Impact  a Port  r Refresh  p Pause  ? Help  q Quit"
         elif self.active in (1, 2):
             acquired = self.context_times.get(self.active)
             controls = (
@@ -1043,7 +1144,10 @@ class Dashboard(App):
         self.widget("#page").update(listing)
 
     def paint_details(self):
-        self.widget("#details").update(plain(self.detail_text(expanded=False)))
+        details = self.widget("#details")
+        content = plain(self.detail_text(expanded=False))
+        if details.content != content:
+            details.content = content
 
     def detail_text(self, *, expanded):
         item = self.current_item()
@@ -1155,26 +1259,48 @@ class Dashboard(App):
         )
 
     def process_details(self, item, expanded):
+        if isinstance(item, data.UnresolvedSection):
+            return (
+                f"{item.matching} matching unresolved endpoints / {self.summary.unresolved} total\n"
+                "Each row is a separate observation.\n"
+                f"Enter or u to {'collapse' if item.expanded else 'expand'} the section."
+            )
         group = self.full_groups[data.group_key(item)]
         process = group.process
         bindings = group.endpoints
+        capability = data.capability(group)
         if process:
+            tcp = sum(row.protocol == "tcp" for row in bindings)
             lines = [
-                f"{literal(process.name or 'Unnamed process')}  /  PID {process.pid}",
-                f"{memory(process.rss)} known RSS  ·  Up {uptime(process.uptime(self.frame.observed))}",
-                f"{len(bindings)} observed bindings  ·  Action {data.capability(group)}",
+                f"{literal(process.name or 'Unnamed process')}  ·  PID {process.pid}",
+                f"{memory(process.rss)} known RSS  ·  {capability}",
+                f"{len(bindings)} bindings  ·  {tcp} TCP / {len(bindings) - tcp} UDP",
             ]
             if expanded:
-                lines.append(
-                    f"Verified creation  {timestamp(process.created) or 'time unavailable'}"
+                lines.extend(
+                    (
+                        f"Up {uptime(process.uptime(self.frame.observed))}",
+                        f"Verified creation  {timestamp(process.created) or 'time unavailable'}",
+                    )
                 )
         else:
-            lines = [f"Unresolved owner  /  {bindings[0].owner.status}"]
-        rows = bindings if expanded else bindings[:1]
+            row = bindings[0]
+            lines = [
+                f"Unresolved owner  ·  Reported PID {row.pid or '—'}",
+                f"{row.owner.status}  ·  {capability}",
+            ]
+        rows = (
+            bindings
+            if expanded
+            else bindings[: 1 if self.size.width < SIDEBAR_AT else 3]
+        )
         lines.extend(bind(row) for row in rows)
-        if not expanded and len(bindings) > 1:
-            lines.append("Enter to see all bindings.")
+        if not expanded and len(bindings) > len(rows) and self.size.width >= SIDEBAR_AT:
+            lines.append(f"Enter to see all {len(bindings)} bindings.")
         if expanded:
+            lines.append(
+                "Fresh management verification is required before authorization."
+            )
             if self.projects is not None and process:
                 matches = [
                     evidence

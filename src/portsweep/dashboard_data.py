@@ -22,14 +22,21 @@ from portsweep.paths import history_path
 from portsweep.projects import Attributor
 
 PREVIEW_SECONDS = 35
+UNRESOLVED_KEY = "unresolved"
 
 
 @dataclass(frozen=True, slots=True)
 class Filters:
-    sort: str = "port"
+    sort: str = "memory"
     protocol: str | None = None
     scope: str | None = None
     development: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class UnresolvedSection:
+    matching: int
+    expanded: bool
 
 
 def group_key(group):
@@ -67,15 +74,32 @@ def select_groups(inventory, query, filters):
     return ordered_groups(sort_endpoints(rows, filters.sort), filters.sort)
 
 
+def process_entries(inventory, query, filters, expanded):
+    groups = select_groups(inventory, query, filters)
+    verified = []
+    unresolved = []
+    for group in groups:
+        destination = unresolved if group.process is None else verified
+        destination.append((group_key(group), group))
+    if unresolved:
+        section = [(UNRESOLVED_KEY, UnresolvedSection(len(unresolved), expanded))]
+        if expanded:
+            section.extend(unresolved)
+        return section + verified
+    return verified
+
+
 def capability(group):
     process = group.process
-    if process is None or not process.name or not process.executable:
+    if process is None:
         return "Unverified"
     if management.protected_program(process, group.endpoints):
         return "Protected"
+    if not process.name or not process.executable:
+        return "Unverified"
     if sys.platform not in ("win32", "linux"):
         return "Unsupported"
-    return "Preview"
+    return "Requires review"
 
 
 def context_projects(inventory):

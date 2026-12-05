@@ -32,6 +32,21 @@ def listening(port, pid, name, used, address, protocol="tcp"):
 
 def install_fixtures():
     web = listening(3000, 4204, "node", 126, "127.0.0.1")
+    hyperv = listening(2179, 4400, "vmms.exe", 42, "0.0.0.0")
+    unresolved = tuple(
+        replace(
+            web,
+            port=41000 + index // 2,
+            protocol="udp" if index % 2 else "tcp",
+            pid=4 if index < 9 else None,
+            owner=inventory.Owner(
+                inventory.OwnerStatus.DENIED
+                if index < 9
+                else inventory.OwnerStatus.MISSING_PID
+            ),
+        )
+        for index in range(11)
+    )
     host = inventory.Inventory(
         (
             web,
@@ -40,12 +55,8 @@ def install_fixtures():
             listening(8000, 4316, "python", 64, "0.0.0.0"),
             listening(5432, 4602, "com.docker.backend", 72, "127.0.0.1"),
             listening(6379, 4700, "redis-server", 16, "127.0.0.1"),
-            replace(
-                web,
-                port=9000,
-                pid=None,
-                owner=inventory.Owner(inventory.OwnerStatus.MISSING_PID),
-            ),
+            hyperv,
+            *unresolved,
         ),
         time(),
         "Available",
@@ -166,8 +177,8 @@ class DemoDashboard(Dashboard):
         Binding("f12", "capture_demo", "Save demonstration frame", priority=True)
     ]
 
-    def __init__(self, directory):
-        super().__init__("0.2.0.dev0 / synthetic", interval=120)
+    def __init__(self, directory, *, monochrome=False):
+        super().__init__("0.2.0.dev0 / synthetic", interval=120, monochrome=monochrome)
         self.directory = directory
         self.frames = 0
 
@@ -190,11 +201,14 @@ def main():
         type=Path,
         help="write rendered SVG frames here when F12 is pressed",
     )
+    parser.add_argument(
+        "--no-color", action="store_true", help="use a monochrome theme"
+    )
     args = parser.parse_args()
     if args.capture_dir:
         args.capture_dir.mkdir(parents=True, exist_ok=True)
     install_fixtures()
-    DemoDashboard(args.capture_dir).run()
+    DemoDashboard(args.capture_dir, monochrome=args.no_color).run()
 
 
 if __name__ == "__main__":

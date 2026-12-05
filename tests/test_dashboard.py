@@ -4,12 +4,13 @@ import time
 from contextlib import contextmanager
 from dataclasses import replace
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 
 pytest.importorskip("textual")
 
-from textual.widgets import Button, DataTable
+from textual.widgets import Button, DataTable, Input
 
 from portsweep import dashboard_data as data
 from portsweep import docker, inventory, management, storage
@@ -87,9 +88,9 @@ def test_load_search_sort_filter_resize_and_keyboard_isolation(monkeypatch):
             await pilot.press("escape", "s")
             assert isinstance(app.screen, FilterDialog)
             menu = app.screen
-            await pilot.press("enter", "down", "enter")
+            await pilot.press("enter", "up", "enter")
             await pilot.click("#apply-filters")
-            assert menu.filters.sort == "port" and app.filters.sort == "memory"
+            assert menu.filters.sort == "memory" and app.filters.sort == "port"
             await pilot.press("f")
             await pilot.press("enter", "down", "down", "enter")
             await pilot.click("#apply-filters")
@@ -157,6 +158,129 @@ def test_refresh_coalesces_preserves_selection_and_rejects_reused_pid(monkeypatc
             assert "verified" in app.notice
 
     asyncio.run(scenario())
+
+
+def test_unresolved_section_preserves_observations_and_searches_inside(monkeypatch):
+    owner = inventory.Owner(inventory.OwnerStatus.DENIED)
+    low, high = binding(3000, 42, rss=12), binding(9000, 88, rss=9999)
+    tcp = replace(binding(41000, 4), owner=owner)
+    udp6 = replace(
+        binding(41000, 4, family=socket.AF_INET6, address="fe80::1%12", protocol="udp"),
+        owner=owner,
+    )
+    unnamed = replace(
+        binding(41001, 88),
+        pid=None,
+        owner=inventory.Owner(inventory.OwnerStatus.MISSING_PID),
+    )
+    use_fixture(monkeypatch, low, tcp, unnamed, high, udp6)
+    monkeypatch.setattr(
+        data, "preview_process", lambda _: pytest.fail("Unresolved action")
+    )
+
+    async def scenario():
+        app = Dashboard("fixture", interval=100)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await until(lambda: app.frame is not None)
+            assert app.summary.verified == 2 and app.summary.unresolved == 3
+            assert app.entries[0] == (
+                data.UNRESOLVED_KEY,
+                data.UnresolvedSection(3, False),
+            )
+            assert app.current_item().process.pid == 88
+            await pilot.press("u", "k")
+            assert "verified" in app.notice and isinstance(
+                app.current_item(), data.UnresolvedSection
+            )
+            unresolved = [
+                item.endpoints[0]
+                for key, item in app.entries[1:]
+                if item.process is None
+            ]
+            assert set(unresolved) == {tcp, udp6, unnamed}
+            await pilot.press("down", "down", "k", "enter")
+            assert isinstance(app.screen, Details)
+            assert (
+                "[fe80::1%12]:41000" in app.screen.body and "PID 4" in app.screen.body
+            )
+            assert "Unverified" in app.screen.body
+            await pilot.press("escape", "u", "slash", *"41000", "enter")
+            assert app.entries[0][1] == data.UnresolvedSection(2, True)
+            assert {item.endpoints[0] for _, item in app.entries[1:]} == {tcp, udp6}
+            assert app.summary.unresolved == 3
+            await pilot.press("r")
+            await until(lambda: "inventory" not in app.jobs)
+            assert app.query_text == "41000" and app.entries[0][1].expanded
+            selection = data.process_entries(
+                app.frame, "pid:4", data.Filters(protocol="udp"), True
+            )
+            assert [item.endpoints[0] for _, item in selection[1:]] == [udp6]
+
+    asyncio.run(scenario())
+
+
+def test_automatic_inspection_and_responsive_table_use_only_cached_evidence(
+    monkeypatch,
+):
+    monkeypatch.setattr(data, "sys", SimpleNamespace(platform="win32"))
+    first = binding(3000, 42, name="node", rss=300000)
+    second = binding(3001, 42, name="node", rss=300000, protocol="udp")
+    protected = binding(2179, 200, name="vmms.exe", rss=100)
+    use_fixture(monkeypatch, first, second, protected)
+    monkeypatch.setattr(
+        data, "context_projects", lambda _: pytest.fail("Project collection")
+    )
+    monkeypatch.setattr(
+        data, "context_docker", lambda _: pytest.fail("Docker collection")
+    )
+
+    async def scenario():
+        app = Dashboard("fixture", interval=100, monochrome=True)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await until(lambda: app.frame is not None)
+            captured = app.frame
+            table = app.widget("#table", DataTable)
+            details = app.widget("#details")
+            assert "node" in str(details.content) and "1 TCP / 1 UDP" in str(
+                details.content
+            )
+            assert "Requires review" in str(details.content) and "Loopback" in str(
+                details.content
+            )
+            await until(lambda: details.region.height >= 4)
+            assert "2 ports / 2 binds" in app.cell_values[0]
+            await pilot.press("down")
+            assert "vmms.exe" in str(details.content) and "Protected" in str(
+                details.content
+            )
+            for width, height in ((80, 24), (100, 30), (120, 40), (160, 50)):
+                await pilot.resize_terminal(width, height)
+                await pilot.pause()
+                assert app.widget("#search", Input).region.height == 1
+                assert details.region.height >= 3
+                assert (
+                    table.max_scroll_x == 0 and app.widget("#keys").region.height == 1
+                )
+                assert app.selection[0] == (200, 100.0)
+            assert {title for title, _ in app.columns} >= {
+                "Known RSS",
+                "Scope",
+                "TCP/UDP",
+                "Management",
+            }
+            assert app.frame is captured and not app.jobs
+            assert app.current_theme.panel == "#343434" and app.no_color
+
+    asyncio.run(scenario())
+
+
+def test_management_status_explains_platform_and_missing_metadata(monkeypatch):
+    monkeypatch.setattr(data, "sys", SimpleNamespace(platform="darwin"))
+    row = binding(3000, 42)
+    group = data.select_groups(frame(row), "", data.Filters())[0]
+    assert data.capability(group) == "Unsupported"
+    group = replace(group, process=replace(group.process, executable=None))
+    assert data.capability(group) == "Unverified"
 
 
 def test_project_and_docker_views_are_opt_in_and_docker_error_is_actionable(

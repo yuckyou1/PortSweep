@@ -2,6 +2,9 @@
 
 ## 0.2.0.dev0 — development
 
+- Refine the dashboard with single-line search, cached selection details, responsive inventory columns, and a collapsible section for individual unresolved observations. Sort by known RSS by default and label action candidates as requiring review.
+- Identify recognized Hyper-V, WSL, and Docker Desktop infrastructure in the shared protection rules, alongside the existing native Windows checks.
+
 - Cancel in-flight dashboard impact previews on Escape or when starting a search. Recheck an updated inventory even when the wall clock moved backward.
 - Reject duplicate Docker identities and excessive metadata, report malformed saved snapshot metadata, and index large management requests without changing the authorization path.
 
