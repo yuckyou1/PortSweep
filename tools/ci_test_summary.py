@@ -40,6 +40,14 @@ def summarize(report, suite):
 
 
 if __name__ == "__main__":
-    report = summarize(Path(sys.argv[1]), sys.argv[2])
+    suite = sys.argv[2]
+    report = summarize(Path(sys.argv[1]), suite)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
         summary.write(report)
+    # GitHub exposes run annotations separately from authenticated job logs.
+    details = " | ".join(
+        row.removeprefix("- ") for row in report.splitlines()[2:] if row
+    )
+    details = details.replace("·", "/").replace("×", "x").replace("%", "%25")
+    title = f"{suite} {platform.system()} Python {platform.python_version()}"
+    print(f"::notice title={title}::{details}")

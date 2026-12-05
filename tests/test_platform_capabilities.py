@@ -11,6 +11,7 @@ from test_monitor import endpoint
 
 from portsweep import docker, management, projects, snapshot_store, storage
 from portsweep.inventory import Inventory
+from portsweep.local_fs import UnsafePath
 
 CHILD = """
 import socket, sys
@@ -100,7 +101,8 @@ def test_macos_unsupported_capabilities_fail_closed(tmp_path):
     with pytest.raises(management.ActionError, match="stable process backend"):
         with management.pin(plan):
             pytest.fail("macOS unexpectedly opened a process-action backend")
-    assert projects.Attributor().attribute(observed.process).method == "unavailable"
+    with pytest.raises(UnsafePath, match="local filesystem could not be verified"):
+        projects.Attributor(tmp_path.resolve())
     with pytest.raises(docker.DockerError, match="supported local"):
         docker._local_endpoint("unix:///var/run/docker.sock", None)
     database = tmp_path / "history.sqlite3"
