@@ -174,4 +174,4 @@ On Linux or macOS:
 .venv/bin/portsweep --version
 ```
 
-Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install a locally built wheel, use `python -m pip install dist/portsweep-0.1.0-py3-none-any.whl`. See the [build instructions](docs/release.md#prepare-the-artifacts) for the build commands.
+Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install the locally built development wheel, use `python -m pip install dist/portsweep-0.2.0.dev0-py3-none-any.whl`. Back up recorded history before the first schema 3 write if you may return to v0.1.0. [Build instructions](docs/release.md#prepare-the-artifacts) · [Storage migration](docs/storage.md#schema-and-migration) · [Phase F validation](docs/phase-f.md)

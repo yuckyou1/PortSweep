@@ -29,7 +29,7 @@ Press `4`, select a saved snapshot and press `b` to make it the baseline. Press 
 
 ## Preview a process action
 
-Select a verified owner and press `k`. The dashboard queries fresh ownership and runs the audited platform and protection checks. If allowed, the impact shows the exact process instance and all visible affected endpoints. The confirmation lasts up to 35 seconds. Escape cancels. F5 closes the preview and refreshes observed ownership. To authorize, type `yes`, then move to **Terminate** and activate it. Enter in the text input leaves the preview open. Windows can terminate immediately and lose unsaved data. Linux uses the guarded SIGTERM path where permitted.
+Select a verified owner and press `k`. The dashboard queries fresh ownership and runs the audited platform and protection checks. If allowed, the impact shows the exact process instance and all visible affected endpoints. The confirmation lasts up to 35 seconds. Escape cancels while the preview is loading or open. Starting a search cancels a pending preview. F5 closes an open preview and refreshes observed ownership. To authorize, type `yes`, then move to **Terminate** and activate it. Enter in the text input leaves the preview open. Windows can terminate immediately and lose unsaved data. Linux uses the guarded SIGTERM path where permitted.
 
 The action worker reacquires the exact pinned instance and verifies owner and endpoint impact before signaling. The outcome reports whether process exit was confirmed and what is still observed. Opening a preview or typing into search has no process-side effects. [Management safety model](management.md)
 

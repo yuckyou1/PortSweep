@@ -40,6 +40,8 @@ Logical size measures the serialized payloads. The SQLite file also contains ind
 | 2 | The published v0.1.0 and Phase C schema, including watch clock and coverage fields. |
 | 3 | Adds `named_snapshot` and capture order index. Watch tables retain their contents. |
 
+The published v0.1.0 CLI refuses a schema 3 database. Before upgrading, finish active watches and make a backup of the schema 2 database using SQLite backup tooling or a copy while the database is closed. If you return to v0.1.0, use that schema 2 backup and retain the schema 3 file separately. Upgrading the Python package alone leaves schema 2 readable until an explicit upgrade write.
+
 An explicit recorded watch or snapshot save applies any missing migrations under an immediate transaction. Schema 2 history reads continue without an upgrade. A failed migration rolls back schema and data together. Readers and concurrent writers use the existing SQLite timeout. Snapshot collection and serialization finish before the write transaction. Save checks duplicate names and capacity with the writer transaction held. A capture failure leaves saved snapshots intact. A newer database schema requires a compatible PortSweep version. Back up the database before using it with an older release.
 
 The named snapshot payload has a separate schema version. A unique snapshot ID survives naming operations until explicit deletion. Name lookup and capture order are indexed. A list reads summary columns only. Inspect and diff load the requested payloads and validate their structure and bounds.

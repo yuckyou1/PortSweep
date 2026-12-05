@@ -2,6 +2,9 @@
 
 ## 0.2.0.dev0 — development
 
+- Cancel in-flight dashboard impact previews on Escape or when starting a search. Recheck an updated inventory even when the wall clock moved backward.
+- Reject duplicate Docker identities and excessive metadata, report malformed saved snapshot metadata, and index large management requests without changing the authorization path.
+
 - Add `portsweep top` with the optional `tui` extra. Search and filter grouped processes, open project and Docker context on demand, compare named snapshots, and preview one verified process's impact through the existing management path.
 
 - Capture, list, inspect, and explicitly delete named local snapshots in the existing SQLite database. New saves upgrade legacy storage while preserving recorded watch history.
