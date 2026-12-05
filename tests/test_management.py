@@ -61,6 +61,23 @@ def test_shared_tcp_port_retains_both_owners_in_the_approved_footprint():
     assert {owner[-2] for owner in plan.owners} == {selected.pid, peer.pid}
 
 
+def test_indexed_requests_preserve_wildcard_protocol_and_exact_ownership():
+    tcp = endpoint()
+    udp = endpoint(protocol="udp", pid=tcp.pid)
+    plan = mgmt.prepare(
+        inventory(tcp, udp),
+        (mgmt.Request(tcp.port), mgmt.Request(tcp.port, "udp")),
+        tcp.pid,
+    )
+    assert plan.affected == (tcp, udp)
+    with pytest.raises(mgmt.ActionError, match="no longer owns every"):
+        mgmt.prepare(
+            inventory(tcp),
+            (mgmt.Request(tcp.port), mgmt.Request(tcp.port, "udp")),
+            tcp.pid,
+        )
+
+
 def test_partial_requires_pid_on_linux(monkeypatch):
     row = endpoint()
     monkeypatch.setattr(mgmt.sys, "platform", "linux")

@@ -109,10 +109,11 @@ def _identity(row):
 
 
 def _matching(inventory, requests):
+    keys = {(request.port, request.protocol) for request in requests}
     return tuple(
         row
         for row in inventory.endpoints
-        if any(request.matches(row) for request in requests)
+        if (row.port, row.protocol) in keys or (row.port, None) in keys
     )
 
 
@@ -160,9 +161,14 @@ def prepare(
             "The selected PID is not a uniquely verified owner of the requested binding."
         )
     target = targets[0]
-    if not all(
-        any(request.matches(row) and row.pid == target.pid for row in matching)
-        for request in requests
+    verified_binds = {
+        (row.port, protocol)
+        for row in matching
+        if row.pid == target.pid
+        for protocol in (row.protocol, None)
+    }
+    if any(
+        (request.port, request.protocol) not in verified_binds for request in requests
     ):
         raise ActionError(
             "The selected process no longer owns every requested binding."
