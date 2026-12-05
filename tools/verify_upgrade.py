@@ -20,6 +20,14 @@ def verify(stable, candidate, wheelhouse):
         raise ValueError(
             "The published v0.1.0 wheel does not match the approved digest."
         )
+    candidate_name = candidate.name.split("-")
+    if (
+        len(candidate_name) < 5
+        or candidate_name[0] != "portsweep"
+        or candidate.suffix != ".whl"
+    ):
+        raise ValueError("Select a locally built PortSweep candidate wheel.")
+    candidate_version = candidate_name[1]
 
     with (
         tempfile.TemporaryDirectory(prefix="portsweep-upgrade-") as directory,
@@ -108,7 +116,7 @@ def verify(stable, candidate, wheelhouse):
         assert baseline["records"]
 
         install(candidate)
-        assert "0.2.0.dev0" in run("--version")[0]
+        assert run("--version")[0].strip() == f"portsweep {candidate_version}"
         assert port in run("inspect", port)[0]
         assert port in run("history", "--port", port)[0] and stored() == (
             2,

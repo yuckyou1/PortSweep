@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0.dev0 — development
+## 0.2.0rc1 — release candidate
 
 - Refine the dashboard with single-line search, cached selection details, responsive inventory columns, and a collapsible section for individual unresolved observations. Sort by known RSS by default and label action candidates as requiring review.
 - Identify recognized Hyper-V, WSL, and Docker Desktop infrastructure in the shared protection rules, alongside the existing native Windows checks.

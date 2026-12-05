@@ -3,6 +3,7 @@
 import argparse
 import socket
 from dataclasses import replace
+from importlib.metadata import version
 from pathlib import Path
 from time import monotonic, time
 
@@ -178,7 +179,9 @@ class DemoDashboard(Dashboard):
     ]
 
     def __init__(self, directory, *, monochrome=False):
-        super().__init__("0.2.0.dev0 / synthetic", interval=120, monochrome=monochrome)
+        super().__init__(
+            f"{version('portsweep')} / synthetic", interval=120, monochrome=monochrome
+        )
         self.directory = directory
         self.frames = 0
 

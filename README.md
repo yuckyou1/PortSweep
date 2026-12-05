@@ -12,7 +12,7 @@
 
 When a dev server says “address already in use,” PortSweep shows what is listening, where it is bound, and which process owns it. Record sampled activity locally, then review the evidence and preview the impact before authorizing cleanup. PortSweep reads local OS tables without network probes.
 
-> This branch contains v0.2.0 development work. The installation commands below fetch the stable v0.1.0 release. [Install from source](#install-from-source) to try grouped scans, port preflight, project and Docker context, named snapshots, and the optional dashboard.
+> This branch contains the v0.2.0 release candidate. Standard PyPI installs currently fetch v0.1.0. Use the reviewed `0.2.0rc1` wheel or [install from this branch](#install-from-source) to try grouped scans, port preflight, project and Docker context, named snapshots, and the optional dashboard.
 
 ## Install
 
@@ -97,7 +97,7 @@ python -m pip install ".[tui]"
 portsweep top
 ```
 
-Search by name, PID, or port. Inspect project markers, local Docker mappings, and saved-state changes from the keyboard. The impact preview requires a fresh verified process and explicit authorization. [Dashboard usage and shortcuts](docs/dashboard.md)
+Search by name, PID, or port and sort by known RSS or binding count. Expand unresolved observations individually and inspect project markers, local Docker mappings, and saved-state changes from the keyboard. Requesting an impact preview runs fresh verification. Stopping a process requires separate explicit authorization. [Dashboard usage and shortcuts](docs/dashboard.md)
 
 ## Observe, review, and export
 
@@ -152,11 +152,12 @@ Released under the [MIT License](LICENSE).
 
 ### Install from source
 
-For the development commands, use the steps below from a local checkout of `develop/v0.2.0`. A fresh clone starts on the stable `main` branch.
+For the release candidate features, check out `develop/v0.2.0` before installing. Use the reviewed candidate SHA if you need to reproduce a validated build.
 
 ```console
 git clone https://github.com/yuckyou1/PortSweep.git
 cd PortSweep
+git switch --track origin/develop/v0.2.0
 python -m venv .venv
 ```
 
@@ -174,4 +175,4 @@ On Linux or macOS:
 .venv/bin/portsweep --version
 ```
 
-Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install the locally built development wheel, use `python -m pip install dist/portsweep-0.2.0.dev0-py3-none-any.whl`. Back up recorded history before the first schema 3 write if you may return to v0.1.0. [Build instructions](docs/release.md#prepare-the-artifacts) · [Storage migration](docs/storage.md#schema-and-migration) · [Phase F validation](docs/phase-f.md)
+Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install the reviewed candidate wheel, use `python -m pip install dist/portsweep-0.2.0rc1-py3-none-any.whl` or append `[tui]` to a quoted wheel path for the dashboard. Back up recorded history before the first schema 3 write if you may return to v0.1.0. [Release candidate instructions](docs/phase-g2.md) · [Storage migration](docs/storage.md#schema-and-migration)
