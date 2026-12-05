@@ -108,6 +108,17 @@ def test_unresolved_owner_and_shared_impact_fail_closed():
         ("sample", None, "metadata"),
         ("svchost.exe", "C:/safe/demo.exe", "protected"),
         ("demo.exe", "C:/safe/postgres.exe", "protected"),
+        ("vmms.exe", "C:/safe/demo.exe", "protected"),
+        ("Virtual Machine Management", "C:/Windows/System32/VMMS.EXE", "protected"),
+        ("Host Compute", "C:/Windows/System32/vmcompute.exe", "protected"),
+        ("Host Worker", "C:/Windows/System32/vmwp.exe", "protected"),
+        ("WSL Host", "C:/Program Files/WSL/wslhost.exe", "protected"),
+        ("WSL Service", "C:/Program Files/WSL/wslservice.exe", "protected"),
+        (
+            "Docker Helper",
+            "C:/Program Files/Docker/Docker/com.docker.service",
+            "protected",
+        ),
         (None, "demo.exe", "metadata"),
     ],
 )

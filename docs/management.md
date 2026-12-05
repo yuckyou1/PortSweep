@@ -41,7 +41,7 @@ Cleanup accepts the same evidence filters and thresholds as `idle`. It groups cu
 
 ## Protection and OS behavior
 
-PortSweep blocks its own PID, its ancestors, unresolved targets, and recognized infrastructure such as databases, container managers, and OS service hosts. Names are a supplementary blocklist. Metadata, native ownership and protection checks supply the other guards. Missing required evidence blocks the action.
+PortSweep blocks its own PID, its ancestors, unresolved targets, and recognized infrastructure such as databases, container managers, and OS service hosts. Known executable basenames cover Hyper-V management and workers, WSL host and service helpers, and Docker Desktop service and backend processes. The name and executable rules supplement Windows system-directory, service registration, session, token, and pinned-identity checks. Missing required evidence blocks the action.
 
 | Platform | Handling |
 | --- | --- |

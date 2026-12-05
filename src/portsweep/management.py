@@ -19,6 +19,8 @@ PROTECTED_NAMES = frozenset(
     sshd dockerd docker-proxy com.docker.backend containerd containerd-shim
     kubelet kube-proxy nginx httpd apache2 sqlservr postgres postmaster mysqld
     mariadbd redis-server mongod mongos elasticsearch elasticsearch-service-x64
+    vmms vmcompute vmwp wslservice wslhost lxssmanager vmmem vmmemwsl
+    com.docker.service
 """.split()
 )
 PROTECTED_HINTS = frozenset(
