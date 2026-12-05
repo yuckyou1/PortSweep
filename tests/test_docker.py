@@ -79,6 +79,8 @@ def test_parse_qualified_mappings_ranges_and_internal_ports():
         record(ports="127.0.0.1:1-65400->1-65400/tcp"),
         record(ports="127.0.0.1:1234->12/tcp, local.private:5555->80/tcp"),
         record(ports="[bad]:1234->80/tcp"),
+        record() + "\n" + record(name="different-metadata"),
+        record(project="p" * (docker.MAX_METADATA + 1)),
     ],
 )
 def test_malformed_docker_listing(raw):

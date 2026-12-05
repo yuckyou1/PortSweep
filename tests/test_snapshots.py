@@ -280,6 +280,50 @@ def test_concurrent_duplicate_snapshot_has_exactly_one_commit(state):
         assert snapshot_store.usage(db)["snapshots"] == 1
 
 
+def test_bad_snapshot_summary_fails_without_rendering_corrupt_local_values(
+    state, capsys
+):
+    with storage.open_history(state, write=True, create=True) as db:
+        save(db, fixture("before", binding()))
+        with db:
+            db.execute(
+                "UPDATE named_snapshot SET name=?",
+                (sqlite3.Binary(b"invalid fixture"),),
+            )
+    assert cli.main(["snapshot", "list"]) == 1
+    outcome = capsys.readouterr()
+    assert "metadata is invalid or corrupt" in outcome.err
+    assert "invalid fixture" not in outcome.out + outcome.err
+
+
+def test_shared_page_budget_preserves_committed_history_and_snapshots(
+    state, monkeypatch
+):
+    with storage.open_history(state, write=True, create=True) as db:
+        record(db, 50, history_endpoint())
+        save(db, fixture("before", binding()))
+    monkeypatch.setattr(storage, "MAX_BYTES", state.stat().st_size)
+    rows = tuple(binding(port=port) for port in range(10000, 12000))
+    with pytest.raises(storage.StorageError, match="storage limit"):
+        with storage.open_history(state, write=True) as db:
+            save(db, fixture("overflow", *rows))
+    with storage.open_history(state) as db:
+        assert storage.database_status(db)["observations"] == 1
+        assert [item.name for item in snapshot_store.list_summaries(db)] == ["before"]
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_capture_refuses_overflow_instead_of_persisting_truncated_view(
+    state, monkeypatch, capsys
+):
+    from test_monitor import snapshot as inventory_fixture
+
+    oversized = inventory_fixture(*([history_endpoint()] * (snapshots.MAX_ROWS + 1)))
+    monkeypatch.setattr(snapshots.inventory, "collect", lambda **_: oversized)
+    assert cli.main(["snapshot", "save", "overflow"]) == 1
+    assert "exceeds" in capsys.readouterr().err and not state.exists()
+
+
 def test_exact_binding_keys_and_deterministic_reversal():
     old = fixture(
         "before", binding("fe80::1%2"), binding("::ffff:127.0.0.1"), binding()

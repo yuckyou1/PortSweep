@@ -20,6 +20,7 @@ from portsweep.local_fs import LocalFilesystem, ordinary_entry
 TIMEOUT = 5.0
 MAX_OUTPUT = 1024 * 1024
 MAX_MAPPINGS = 4096
+MAX_METADATA = 1024
 CONTEXT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 PIPE_PREFIX = "npipe:////./pipe/"
 PIPES = {"docker_engine", "dockerdesktoplinuxengine", "dockerdesktopwindowsengine"}
@@ -338,6 +339,7 @@ def _mappings(ports):
 
 def _parse(raw):
     result = []
+    identifiers = set()
     total = 0
     try:
         for line in raw.splitlines():
@@ -346,12 +348,16 @@ def _parse(raw):
                 not isinstance(row, dict)
                 or set(row) != set(FIELDS)
                 or any(
-                    not isinstance(value, str) or len(value) > 128 * 1024
-                    for value in row.values()
+                    not isinstance(value, str)
+                    or len(value)
+                    > (128 * 1024 if key in ("ports", "networks") else MAX_METADATA)
+                    for key, value in row.items()
                 )
                 or not re.fullmatch(r"[0-9a-f]{12,64}", row["id"])
+                or row["id"] in identifiers
             ):
                 raise ValueError("unexpected container fields")
+            identifiers.add(row["id"])
             mappings = _mappings(row["ports"])
             total += len(mappings)
             if total > MAX_MAPPINGS or len(result) >= 1024:

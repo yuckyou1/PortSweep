@@ -73,7 +73,7 @@ def list_summaries(db):
     if db is None or storage.schema_version(db) < storage.SNAPSHOT_SCHEMA_VERSION:
         return ()
     return tuple(
-        SnapshotSummary(*row)
+        _summary(row)
         for row in db.execute(
             f"SELECT {_COLUMNS} FROM named_snapshot ORDER BY started DESC, name LIMIT ?",
             (MAX_SNAPSHOTS,),
@@ -141,6 +141,30 @@ def _token(value, limit):
         and value.isascii()
         and value.isprintable()
     )
+
+
+def _summary(row):
+    meta = SnapshotSummary(*row)
+    if (
+        not isinstance(meta.name, str)
+        or not valid_name(meta.name)
+        or meta.id is None
+        or not _token(meta.id, 64)
+        or not all(
+            type(value) in (int, float) and math.isfinite(value)
+            for value in (meta.started, meta.finished, meta.duration)
+        )
+        or meta.duration < 0
+        or meta.coverage not in ("Available", "Partial")
+        or meta.platform not in PLATFORMS
+        or type(meta.endpoint_count) is not int
+        or type(meta.verified_count) is not int
+        or not 0 <= meta.verified_count <= meta.endpoint_count <= MAX_ROWS
+        or type(meta.logical_bytes) is not int
+        or not 1 <= meta.logical_bytes <= MAX_CAPTURE_BYTES
+    ):
+        raise storage.StorageError("Named snapshot metadata is invalid or corrupt.")
+    return meta
 
 
 def _owner(values):
@@ -254,7 +278,7 @@ def lookup(db, name):
             FROM named_snapshot WHERE name=?""",
         (MAX_CAPTURE_BYTES, name),
     ).fetchone()
-    return decode(SnapshotSummary(*row[:-1]), row[-1]) if row is not None else None
+    return decode(_summary(row[:-1]), row[-1]) if row is not None else None
 
 
 def lookup_summary(db, name):
@@ -263,7 +287,7 @@ def lookup_summary(db, name):
     row = db.execute(
         f"SELECT {_COLUMNS} FROM named_snapshot WHERE name=?", (name,)
     ).fetchone()
-    return SnapshotSummary(*row) if row is not None else None
+    return _summary(row) if row is not None else None
 
 
 def delete(db, meta):
