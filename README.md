@@ -90,12 +90,14 @@ Save a baseline before starting a development stack, then compare it with a fres
 
 ### Use the workstation dashboard
 
-From the development checkout, install the dashboard extra and open `top` in an interactive terminal.
+Install the dashboard extra in your existing pip environment and open `top` in an interactive terminal.
 
 ```console
-python -m pip install ".[tui]"
+python -m pip install "portsweep[tui]"
 portsweep top
 ```
+
+For a pipx installation, use `pipx install --force "portsweep[tui]"` to reinstall PortSweep with the extra.
 
 Search by name, PID, or port and sort by known RSS or binding count. Expand unresolved observations individually and inspect project markers, local Docker mappings, and saved-state changes from the keyboard. Requesting an impact preview runs fresh verification. Stopping a process requires separate explicit authorization. [Dashboard usage and shortcuts](docs/dashboard.md)
 

@@ -1,15 +1,15 @@
 # Interactive dashboard
 
-The dashboard is available on the v0.2.0 development branch. From its checkout, use Python 3.11 or newer inside a virtual environment.
+Install `portsweep[tui]` from PyPI in the virtual environment where you use PortSweep. If you installed PortSweep with pipx, use `pipx install --force "portsweep[tui]"` to reinstall it with the extra.
 
 ```console
-python -m pip install ".[tui]"
+python -m pip install "portsweep[tui]"
 portsweep top
 portsweep top --refresh 3
 portsweep top --no-color
 ```
 
-The core install is `python -m pip install .`. The locally built release wheel accepts the extra with `python -m pip install "dist/portsweep-0.2.0-py3-none-any.whl[tui]"`. The `tui` extra uses Textual `>=8.2.8,<9`. [Windows Terminal acceptance](release.md#owner-acceptance)
+From a source checkout, use `python -m pip install ".[tui]"`. The locally built release wheel also accepts the extra with `python -m pip install "dist/portsweep-0.2.0-py3-none-any.whl[tui]"`. The `tui` extra uses Textual `>=8.2.8,<9`. [Windows Terminal acceptance](release.md#owner-acceptance)
 
 Run `top` with interactive input and output. For a pipeline or a redirected file, choose `scan`, `check --json`, or another corresponding CLI command. Startup refuses redirected terminals with a plain error. Use `--no-color` or `NO_COLOR` for a monochrome terminal. Four seconds is the default refresh interval. The accepted range is 2–120 whole seconds. Below 110 columns, the selected-item summary moves below the table. As space permits, the table adds scope and TCP/UDP counts. Compact layouts show that information in the selection summary.
 

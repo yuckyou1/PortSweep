@@ -562,9 +562,10 @@ def _top(stdout, stderr, args):
     except ModuleNotFoundError as exc:
         if exc.name != "textual":
             raise
-        stderr.print(
-            'Dashboard requires the optional TUI extra. Install this development checkout with python -m pip install ".[tui]".'
-        )
+        stderr.print("Dashboard requires the optional TUI extra.")
+        stderr.print('pip (same environment): python -m pip install "portsweep[tui]"')
+        stderr.print('pipx: pipx install --force "portsweep[tui]"')
+        stderr.print('Source checkout: python -m pip install ".[tui]"')
         return 1
     if not output.interactive_terminal(stdout):
         stderr.print(
