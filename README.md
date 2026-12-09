@@ -12,8 +12,6 @@
 
 When a dev server says “address already in use,” PortSweep shows what is listening, where it is bound, and which process owns it. Record sampled activity locally, then review the evidence and preview the impact before authorizing cleanup. PortSweep reads local OS tables without network probes.
 
-> This guide covers v0.2.0. The standard install commands fetch the version currently published on PyPI. [Install from source or use the reviewed v0.2.0 wheel](#install-from-source) to use this checkout's full command set.
-
 ## Install
 
 Use a current security-patched Python 3.11–3.14.
@@ -152,14 +150,14 @@ Read the [CLI reference](docs/cli.md), [contribution guide](CONTRIBUTING.md), or
 
 Released under the [MIT License](LICENSE).
 
-### Install from source
+## Install from source
 
-Check out the reviewed v0.2.0 source SHA to reproduce the validated build. The release-preparation branch is `develop/v0.2.0`.
+Check out the `v0.2.0` tag to install the published release from its exact source. To work on current development, follow the [contribution guide](CONTRIBUTING.md).
 
 ```console
 git clone https://github.com/yuckyou1/PortSweep.git
 cd PortSweep
-git switch --track origin/develop/v0.2.0
+git switch --detach v0.2.0
 python -m venv .venv
 ```
 

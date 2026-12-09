@@ -1,6 +1,14 @@
 # Contributing
 
-Follow the [source setup](README.md#install-from-source), then install `-e ".[dev]"` in that environment. Run these checks with the virtual environment's Python:
+Clone the repository and work from the default branch for maintenance and development. Use the [versioned source setup](README.md#install-from-source) if you need to reproduce the published release.
+
+```console
+git clone https://github.com/yuckyou1/PortSweep.git
+cd PortSweep
+python -m venv .venv
+```
+
+Activate the environment or use its Python directly (`.\.venv\Scripts\python.exe` on Windows, `./.venv/bin/python` on Linux and macOS). Install the project in editable mode with `python -m pip install -e ".[dev]"`. Use `python -m pip install -e ".[dev,tui]"` to include the optional dashboard tests. Run these checks with the virtual environment's Python:
 
 ```text
 python -m ruff check .
