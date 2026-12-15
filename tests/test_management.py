@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from test_monitor import FakeClock, endpoint
 
+from portsweep import linux_process
 from portsweep import management as mgmt
 from portsweep.inventory import Inventory, Owner, OwnerStatus
 from portsweep.linux_process import LinuxProcess
@@ -174,6 +175,31 @@ def test_linux_has_no_numeric_pid_fallback(monkeypatch):
     with pytest.raises(mgmt.ActionError, match="Stable Linux process handles"):
         with open_linux_process(SimpleNamespace(pid=11)):
             pytest.fail("Unexpected fallback without pidfd support")
+
+
+def test_linux_pinned_process_rejects_a_changed_executable(monkeypatch, tmp_path):
+    approved = tmp_path / "observed-image"
+    current = tmp_path / "current-image"
+    approved.touch()
+    current.touch()
+    target = SimpleNamespace(pid=11, created=100.0, executable=str(approved))
+    process = SimpleNamespace(
+        create_time=lambda: target.created,
+        uids=lambda: (1000, 1000, 1000),
+        exe=lambda: str(current),
+    )
+    monkeypatch.setattr(linux_process.psutil, "Process", lambda _: process)
+    monkeypatch.setattr(linux_process.psutil, "PROCFS_PATH", "/proc", raising=False)
+    monkeypatch.setattr(linux_process.os, "getuid", lambda: 1000, raising=False)
+    monkeypatch.setattr(linux_process.os, "geteuid", lambda: 1000, raising=False)
+    monkeypatch.setattr(linux_process.os, "readlink", lambda _: "same-namespace")
+    monkeypatch.setattr(
+        linux_process.Path, "read_text", lambda _: "0::/user-1000.slice/session.scope"
+    )
+    handle = LinuxProcess(-1, target)
+    monkeypatch.setattr(handle, "wait", lambda _: False)
+    with pytest.raises(mgmt.ActionError, match="executable changed"):
+        handle.verify()
 
 
 @pytest.mark.parametrize(

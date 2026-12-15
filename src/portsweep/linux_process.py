@@ -72,6 +72,9 @@ class LinuxProcess:
             raise ActionError(
                 "The target lacks a verified Linux user scope or belongs to managed infrastructure."
             )
+        current_image = process.exe()
+        if not current_image or Path(current_image).resolve(strict=True) != executable:
+            raise ActionError("The executable changed. Review and authorize again.")
         self._require_alive()
 
     def terminate(self, force):

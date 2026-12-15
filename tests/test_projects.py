@@ -55,6 +55,20 @@ def test_separate_projects_cache_by_identity_and_directory(tmp_path, monkeypatch
     assert set(attributor._directories) == {first, second, tmp_path}
 
 
+def test_shared_hard_link_is_excluded_from_project_markers(tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    project.mkdir()
+    shared_file = tmp_path / "shared"
+    shared_file.write_text("{}", encoding="utf-8")
+    try:
+        os.link(shared_file, project / "package.json")
+    except OSError:
+        pytest.skip("environment does not permit hard links")
+    monkeypatch.setattr(projects, "_working_directory", lambda _: project)
+    result = projects.Attributor(tmp_path).attribute(PROCESS)
+    assert result.root is None and result.method == "no_markers"
+
+
 def test_marker_contents_are_never_read_and_nested_roots_are_ambiguous(
     tmp_path, monkeypatch
 ):

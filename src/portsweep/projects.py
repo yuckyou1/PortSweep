@@ -120,7 +120,7 @@ class Attributor:
                         except FileNotFoundError:
                             continue
                         if ordinary_entry(info) and (
-                            stat.S_ISREG(info.st_mode)
+                            (stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
                             or (marker == ".git" and stat.S_ISDIR(info.st_mode))
                         ):
                             found.append(marker)
