@@ -1,11 +1,11 @@
 """Interactive local inventory dashboard. Imported only by ``portsweep top``."""
 
-import asyncio
 import os
 import sys
+from dataclasses import replace
 from functools import partial
 from threading import Event
-from time import monotonic
+from time import monotonic, time
 
 from rich.text import Text
 from textual import constants
@@ -16,13 +16,11 @@ from textual.theme import Theme
 from textual.widgets import Button, DataTable, Input, Static
 
 from portsweep import dashboard_data as data
+from portsweep import dashboard_views as ui
 from portsweep import (
     inventory,
     management,
     network_diff,
-    snapshot_store,
-    snapshots,
-    storage,
 )
 from portsweep.dashboard_dialogs import (
     Details,
@@ -31,32 +29,39 @@ from portsweep.dashboard_dialogs import (
     SnapshotName,
     plain,
 )
+from portsweep.dashboard_jobs import Jobs, SourceBusy
+from portsweep.dashboard_workspace import Workspace
 from portsweep.inventory_view import group_processes
 from portsweep.output import literal, memory, uptime
 from portsweep.reports import timestamp
 from portsweep.snapshot_cli import LABELS
 
-VIEWS = ("Processes", "Projects", "Docker", "Changes")
+VIEWS = ui.VIEWS
 PAGE = 100
 SIDEBAR_AT = 110
 SIDEBAR_WIDTH = 34
-HELP = """1–4    Processes, Projects, Docker, Changes
+HELP = """0 Overview   1 Network   2 Projects   3 Docker   4 Changes
+5 Storage    6 Processes   7 Diagnostics
 Up/Down, PgUp/PgDn    Browse rows
 [ and ]    Previous and next group of 100 rows
 Enter    Inspect highlighted row and expand details
-/    Search Processes by name, port:3000, or pid:1234
-s / f    Sort and filter Processes
+/    Search the current table; Network also supports port:3000 and pid:1234
+s    Toggle sort; Network opens its sort chooser
+f    Network filters or Diagnostic warning filter
+g    Group Network/Processes/Docker, filter Diagnostic category, or switch Changes/History
 u    Expand or collapse unresolved observations; Enter also toggles the section
-r / p    Refresh current view / pause automatic inventory refresh
-k    Preview termination for a verified process
+r / p    Refresh current view / pause or resume automatic refresh
+k    Preview termination from a verified Network row
 a    Assess a selected process port and list candidate ports
+m    Sample project resources, private memory, container stats or WSL disk on its view
+d / x    Request Deep diagnostics or Docker storage / cancel collection on the current view
 b / c / t    In Changes, select baseline / compare current / compare saved
 n / l    In Changes, save a new snapshot / return to snapshot list
 Tab / Shift+Tab    Move focus. Escape closes a dialog or leaves search.
 ? / q    Help / quit
 
-Projects and Docker query local context on opening the view or pressing r.
-All reachability and release statements are limited to observed evidence."""
+Diagnostic and resource views offer read-only inspection.
+Scheduled refresh covers Network and Overview while those views are active."""
 
 CSS = """
 Screen { background: $background; color: $text; }
@@ -65,13 +70,15 @@ Screen { background: $background; color: $text; }
 #refresh-state, #page, #controls { color: $text-muted; }
 #summary { text-style: bold; }
 #notice { color: $warning; }
-#nav { height: 1; padding: 0 1; }
-#nav Button { min-width: 9; width: auto; margin-right: 1; height: 1; border: none; background: $background; }
+#nav { height: 1; padding: 0 1; background: $surface; }
+#nav Button { min-width: 0; width: auto; padding: 0 1; height: 1; border: none; background: $surface; }
 #nav Button.active { background: $surface; color: $primary; text-style: bold underline; }
 #nav Button:focus { text-style: reverse bold; }
 #search { height: 1; margin: 0 1; padding: 0 1; border: none; background: $surface; }
 #search:focus { border: none; background: $panel; color: $primary; text-style: underline; }
 #body { height: 1fr; margin: 0 1; }
+#overview { height: 1fr; margin: 0 1; padding: 1 1 0 1; scrollbar-size: 1 1; }
+#overview-content { height: auto; }
 #body DataTable { width: 1fr; height: 1fr; background: $background; scrollbar-size: 1 1; }
 DataTable > .datatable--header { background: $surface; color: $text; text-style: bold; }
 DataTable > .datatable--cursor { background: $panel; color: $text; text-style: bold; }
@@ -114,20 +121,21 @@ def _clock(value):
     return stamp[11:19] + " UTC" if stamp else "—"
 
 
-class Dashboard(App):
+class Dashboard(Workspace, App):
     CSS = CSS
     ENABLE_COMMAND_PALETTE = False
     BINDINGS = [
         Binding("ctrl+c", "interrupt", show=False, priority=True),
-        *(
-            (str(index), f"view({index - 1})", title)
-            for index, title in enumerate(VIEWS, 1)
-        ),
+        *((key, f"view({index})", title) for key, index, title, _ in ui.NAVIGATION),
         ("slash", "search", "Search"),
         ("escape", "back", "Back"),
         ("s", "options('sort')", "Sort"),
         ("f", "options('protocol')", "Filter"),
         ("u", "toggle_unresolved", "Unresolved observations"),
+        ("g", "group_view", "Group or switch context"),
+        ("m", "more_resource", "Sample selected resource"),
+        ("d", "deep_resource", "Collect detail"),
+        ("x", "cancel_resource", "Cancel collection"),
         ("r", "refresh_view", "Refresh"),
         ("p", "pause_refresh", "Pause"),
         ("question_mark", "help_screen", "Help"),
@@ -143,7 +151,9 @@ class Dashboard(App):
         ("n", "new_snapshot", "Save snapshot"),
     ]
 
-    def __init__(self, version, *, interval=4, monochrome=False):
+    def __init__(
+        self, version, *, interval=4, monochrome=False, initial_view=ui.NETWORK
+    ):
         previous_no_color = os.environ.get("NO_COLOR")
         textual_features = os.environ.pop("TEXTUAL", None)
         if monochrome:
@@ -178,7 +188,7 @@ class Dashboard(App):
         self.animation_level = "none"
         self.release = version
         self.interval = interval
-        self.active = 0
+        self.active = initial_view
         self.filters = data.Filters()
         self.query_text = ""
         self.unresolved_expanded = None
@@ -186,9 +196,11 @@ class Dashboard(App):
         self.collection_error = None
         self.paused = False
         self.notice = ""
-        self.jobs = set()
+        self.init_workspace()
         self.pending_refresh = False
         self.stop = Event()
+        self.scheduler = Jobs(self.stop, self.job_changed)
+        self.jobs = self.scheduler.names
         self.selection = {}
         self.selection_lost = False
         self.view_epoch = 0
@@ -206,8 +218,10 @@ class Dashboard(App):
         self.docker_data = []
         self.docker_started = None
         self.context_times = {}
+        self.context_errors = {}
         self.saved = ()
         self.baseline = None
+        self.saved_selection = None
         self.result = None
         self.preview = None
         self.impact_screen = None
@@ -232,20 +246,25 @@ class Dashboard(App):
                 setattr(constants, name, value)
             return super().run(*args, **kwargs)
         finally:
+            self.scheduler.close(grace=0.25)
             for name, value in previous.items():
                 setattr(constants, name, value)
 
     def compose(self):
         yield Static(
-            Text.assemble(("PortSweep", "bold"), (f"  {self.release}", "dim")),
+            Text.assemble(
+                ("PortSweep", "bold"),
+                ("  /  WORKSTATION", ""),
+                (f"  {self.release}", "dim"),
+            ),
             id="heading",
             markup=False,
         )
         yield Static("Collecting local inventory…", id="refresh-state", markup=False)
         yield Static(id="summary", markup=False)
         with Horizontal(id="nav"):
-            for index, title in enumerate(VIEWS):
-                yield Button(f"{index + 1} {title}", id=f"view-{index}")
+            for key, index, title, _ in ui.NAVIGATION:
+                yield Button(f"{key} {title}", id=f"view-{index}")
         yield Input(
             placeholder="Search name, port:3000 or pid:1234", id="search", max_length=96
         )
@@ -254,6 +273,8 @@ class Dashboard(App):
             yield DataTable(cursor_type="row", zebra_stripes=False, id="table")
             with VerticalScroll(id="context"):
                 yield Static(id="details", markup=False)
+        with VerticalScroll(id="overview"):
+            yield Static(id="overview-content", markup=False)
         yield Static(id="page", markup=False)
         yield Static(id="notice", markup=False)
         yield Static(id="keys", markup=False)
@@ -263,16 +284,24 @@ class Dashboard(App):
 
     def on_mount(self):
         self.paint()
-        self.widget("#table", DataTable).focus()
+        self.focus_view()
         self.request_inventory()
+        self.resource_context()
         self.set_interval(self.interval, self.auto_refresh)
         self.set_interval(1, self.paint_status)
+        self.set_interval(0.15, self.scheduler.tick)
 
     def on_resize(self):
         self.call_after_refresh(self.paint)
 
     def on_unmount(self):
-        self.stop.set()
+        self.scheduler.close()
+
+    def focus_view(self):
+        if self.active == ui.OVERVIEW:
+            self.widget(f"#view-{self.active}", Button).focus()
+        else:
+            self.widget("#table", DataTable).focus()
 
     def check_action(self, action, parameters):
         if action in ("interrupt", "focus_next", "focus_previous"):
@@ -283,28 +312,44 @@ class Dashboard(App):
             return False
         if isinstance(self.focused, Input):
             return action == "back"
-        if action in {"search", "options", "preview", "advice", "toggle_unresolved"}:
-            return self.active == 0
+        if action in {"preview", "advice", "toggle_unresolved"}:
+            return self.active == ui.NETWORK
+        if action == "search":
+            return self.active != ui.OVERVIEW
+        if action == "options":
+            return self.active != ui.OVERVIEW
         if action in {"baseline", "compare", "snapshot_list", "new_snapshot"}:
-            return self.active == 3
+            return self.active == ui.CHANGES and (
+                not self.history_mode or action in ("snapshot_list", "new_snapshot")
+            )
+        if action == "group_view":
+            return (
+                self.active != ui.OVERVIEW
+                and self.active != ui.PROJECTS
+                and self.active != ui.STORAGE
+            )
+        if action == "more_resource":
+            return self.active in (ui.PROJECTS, ui.PROCESSES, ui.DOCKER, ui.STORAGE)
+        if action == "deep_resource":
+            return self.active in (ui.STORAGE, ui.DIAGNOSTICS)
         return True
 
     async def action_quit(self):
-        if "action" in self.jobs:
+        if self.jobs & {"action", "save"}:
             self.set_notice(
                 "An authorized action is being verified. Wait for its outcome."
             )
             return
-        self.stop.set()
+        self.scheduler.close()
         await super().action_quit()
 
     def action_interrupt(self):
-        if "action" in self.jobs:
+        if self.jobs & {"action", "save"}:
             self.set_notice(
                 "An authorized action is being verified. Wait for its outcome."
             )
             return
-        self.stop.set()
+        self.scheduler.close()
         self.exit(130)
 
     def set_notice(self, text):
@@ -312,32 +357,39 @@ class Dashboard(App):
         self.widget("#notice").update(literal(text))
 
     def start_job(self, name, call, apply):
-        if name in self.jobs or self.stop.is_set():
-            return False
-        self.jobs.add(name)
+        lane = "authorized" if name in ("action", "save") else name
+        seconds = (
+            float("inf") if lane == "authorized" else 12 if name == "docker" else 6
+        )
+        shared = {
+            "inventory": "sockets",
+            "docker": "docker_lifecycle",
+            "projects": "enrichment",
+        }.get(name)
 
-        async def run():
-            result = error = None
+        def read(_budget):
+            if shared is None:
+                return call()
+            if not self.source_gate.claim(shared):
+                raise SourceBusy("A previous call is still finishing.")
             try:
-                result = await asyncio.to_thread(call)
-            except (
-                management.ActionError,
-                storage.StorageError,
-                snapshots.CaptureError,
-                snapshot_store.IncompatibleSchema,
-            ) as exc:
-                error = str(exc)
-            except Exception:
-                error = (
-                    "The local operation failed. Retry or check PortSweep diagnostics."
-                )
+                return call()
             finally:
-                self.jobs.discard(name)
-            if not self.stop.is_set():
-                apply(result, error)
+                self.source_gate.release(shared)
 
-        self.run_worker(run(), name=name, exit_on_error=False)
-        return True
+        return self.scheduler.submit(
+            name,
+            read,
+            lambda value, error, _: apply(value, error),
+            seconds,
+            lane,
+        )
+
+    def job_changed(self):
+        if self.pending_refresh and "inventory" not in self.jobs:
+            self.pending_refresh = False
+            self.request_inventory()
+        self.paint_status()
 
     def auto_refresh(self):
         if (
@@ -345,14 +397,28 @@ class Dashboard(App):
             and self.preview is None
             and "preview" not in self.jobs
             and "action" not in self.jobs
+            and "diagnostics" not in self.jobs
+            and self.active in (ui.NETWORK, ui.OVERVIEW)
         ):
             self.request_inventory()
+            if self.active == ui.OVERVIEW:
+                self.resource_context()
 
     def request_inventory(self, manual=False):
         def collect():
-            frame = inventory.collect(details=True)
+            frame = inventory.collect(details=True, include_account=False)
             if not frame.usable:
                 return frame, None, {}
+            if len(frame.endpoints) > 8192:
+                frame = replace(
+                    frame,
+                    endpoints=frame.endpoints[:8192],
+                    coverage="Partial",
+                    notes=(
+                        *frame.notes,
+                        "Dashboard socket sample is capped at 8,192 bindings.",
+                    ),
+                )
             groups = {
                 data.group_key(group): group
                 for group in group_processes(frame.endpoints)
@@ -380,7 +446,15 @@ class Dashboard(App):
             if (
                 selected is not None
                 and selected != data.UNRESOLVED_KEY
-                and selected not in self.full_groups
+                and (
+                    selected[1] not in self.full_groups
+                    or not any(
+                        self.binding_key(row) == selected[2]
+                        for row in self.full_groups[selected[1]].endpoints
+                    )
+                    if self.is_binding_key(selected)
+                    else selected not in self.full_groups
+                )
             ):
                 self.selection.pop(0, None)
                 self.selection_lost = True
@@ -396,6 +470,12 @@ class Dashboard(App):
                     )
             if self.active in (1, 2) and self.active not in self.context_times:
                 self.load_context()
+            if (
+                self.active == ui.NETWORK
+                and self.filters.development
+                and not self.sources["developer"].fresh(15)
+            ):
+                self.collect_development()
         self.paint()
         if self.pending_refresh:
             self.pending_refresh = False
@@ -429,8 +509,6 @@ class Dashboard(App):
             "Paused" if self.paused else f"Every {self.interval}s",
         ]
         if frame:
-            from time import time
-
             parts.extend(
                 (
                     f"{frame.coverage} visibility",
@@ -441,33 +519,70 @@ class Dashboard(App):
             parts.append(self.collection_error)
         elif frame and frame.notes:
             parts.append(frame.notes[0])
+        if self.active == ui.OVERVIEW:
+            host = self.sources["host"]
+            parts = [
+                platform,
+                "Paused" if self.paused else f"Network every {self.interval}s",
+                f"Host {host.describe(12)}",
+                f"Network {self.network_state()}",
+            ]
+            self.widget("#overview-content").update(ui.overview(self))
+        elif self.active not in (ui.NETWORK, ui.PROJECTS) and not (
+            self.active == ui.DOCKER and self.docker_mode == "mappings"
+        ):
+            parts = [
+                platform,
+                "Automatic refresh paused" if self.paused else "On-demand workspace",
+            ]
+            if self.active == ui.DIAGNOSTICS:
+                self.widget("#controls").update(self.resource_labels()[0])
         self.widget("#refresh-state").update(literal("  |  ".join(parts)))
-        if self.summary:
+        summary_widget = self.widget("#summary")
+        summary_widget.display = self.active == ui.NETWORK and self.summary is not None
+        if self.summary and summary_widget.display:
             summary = self.summary
             rss = memory(summary.rss) if summary.rss_known else "—"
             main = f"{summary.observed} bindings  ·  {summary.verified} verified owners  ·  {summary.unresolved} unresolved  ·  {rss} known RSS"
             if self.docker and not self.docker.error:
                 main += f"  {len(self.docker_data)} Docker mappings"
-            self.widget("#summary").update(main)
+            summary_widget.update(main)
 
     def action_view(self, index):
         if self.active == index:
             return
         self.active = index
+        search = self.widget("#search", Input)
+        with search.prevent(Input.Changed):
+            search.value = (
+                self.query_text if index == ui.NETWORK else self.queries.get(index, "")
+            )
+            search.placeholder = (
+                "Search name, port:3000 or pid:1234"
+                if index == ui.NETWORK
+                else f"Search {VIEWS[index].lower()}"
+            )
         self.page = 0
         self.view_epoch += 1
         self.set_notice("")
         self.paint()
-        self.widget("#table", DataTable).focus()
+        self.focus_view()
         self.load_context()
 
     def on_button_pressed(self, event):
         if event.button.id and event.button.id.startswith("view-"):
             self.action_view(int(event.button.id[-1]))
 
-    def load_context(self):
+    def load_context(self, force=False):
         active = self.active
         epoch = self.view_epoch
+        if (
+            active in (ui.OVERVIEW, ui.PROCESSES, ui.STORAGE)
+            or (active == ui.DOCKER and self.docker_mode != "mappings")
+            or (active == ui.CHANGES and self.history_mode)
+        ):
+            self.resource_context()
+            return
         if active == 3:
 
             def resolved(rows, error):
@@ -476,9 +591,14 @@ class Dashboard(App):
                         self.load_context()
                     return
                 if error:
+                    self.context_errors[ui.CHANGES] = error
                     self.set_notice(error)
                 else:
+                    self.context_errors.pop(ui.CHANGES, None)
                     self.saved = rows
+                    if self.saved_selection is not None:
+                        self.selection[ui.CHANGES] = self.saved_selection
+                        self.saved_selection = None
                     if self.baseline and not any(
                         row.id == self.baseline.id for row in rows
                     ):
@@ -497,6 +617,12 @@ class Dashboard(App):
             self.set_notice("Waiting for local socket inventory…")
             return
         name = "projects" if active == 1 else "docker"
+        if (
+            not force
+            and active == ui.PROJECTS
+            and self.context_times.get(active) == self.frame.observed
+        ):
+            return
         if name in self.jobs:
             return
         if (
@@ -516,16 +642,25 @@ class Dashboard(App):
         def resolved(value, error):
             if epoch != self.view_epoch:
                 return
-            self.context_times[active] = observed
             if error:
+                self.context_errors[active] = error
                 self.set_notice(error)
             elif active == 1:
+                self.context_errors.pop(active, None)
+                self.context_times[active] = observed
                 self.projects = value
                 self.set_notice("Project associations are inferred from local markers.")
             else:
-                self.docker, self.docker_data = value
+                reported, mappings = value
+                if not reported.error or self.docker is None:
+                    self.docker, self.docker_data = reported, mappings
+                if reported.error:
+                    self.context_errors[active] = reported.error
+                else:
+                    self.context_errors.pop(active, None)
+                    self.context_times[active] = observed
                 self.set_notice(
-                    self.docker.error
+                    reported.error
                     or "Docker reports mappings. Host ownership remains independent."
                 )
             self.paint()
@@ -541,8 +676,19 @@ class Dashboard(App):
         if self.active == 0:
             self.set_notice("")
             self.request_inventory(manual=True)
+        elif self.active == ui.DIAGNOSTICS:
+            self.run_diagnostics("quick")
+        elif self.active == ui.OVERVIEW:
+            self.request_inventory(manual=True)
+            self.resource_context(force=True)
+        elif (
+            self.active in (ui.PROCESSES, ui.STORAGE)
+            or (self.active == ui.DOCKER and self.docker_mode != "mappings")
+            or (self.active == ui.CHANGES and self.history_mode)
+        ):
+            self.resource_context(force=True)
         else:
-            self.load_context()
+            self.load_context(force=True)
 
     def action_pause_refresh(self):
         self.paused = not self.paused
@@ -559,8 +705,11 @@ class Dashboard(App):
 
     def on_input_changed(self, event: Input.Changed):
         if event.input.id == "search":
-            self.query_text = event.value
-            self.unresolved_expanded = None
+            if self.active == ui.NETWORK:
+                self.query_text = event.value
+                self.unresolved_expanded = None
+            else:
+                self.queries[self.active] = event.value
             self.page = 0
             self.paint()
 
@@ -569,10 +718,21 @@ class Dashboard(App):
             self.widget("#table", DataTable).focus()
 
     def action_options(self, section):
+        if self.active != ui.NETWORK:
+            if section == "sort":
+                self.action_sort_view()
+            elif self.active == ui.DIAGNOSTICS:
+                self.warning_filter = not self.warning_filter
+                self.page = 0
+                self.paint()
+            return
+
         def resolved(filters):
             if filters:
                 self.unresolved_expanded = None
                 self.filters = filters
+                if filters.development:
+                    self.collect_development()
                 self.page = 0
                 self.paint()
 
@@ -613,6 +773,8 @@ class Dashboard(App):
         return self.entries[index][1]
 
     def _select(self, token):
+        if self.active == ui.OVERVIEW:
+            return False
         key = self.page_keys.get(token)
         if key is None:
             return False
@@ -678,6 +840,7 @@ class Dashboard(App):
             )
 
     def action_snapshot_list(self):
+        self.history_mode = False
         self.view_epoch += 1
         self.result = None
         self.page = 0
@@ -696,6 +859,7 @@ class Dashboard(App):
             def saved(value, error):
                 self.set_notice(error or f"Snapshot {value.name} saved.")
                 if not error and self.active == 3:
+                    self.saved_selection = value.id
                     self.action_snapshot_list()
 
             self.start_job("save", partial(data.save_snapshot, name), saved)
@@ -704,6 +868,8 @@ class Dashboard(App):
         self.push_screen(SnapshotName(), resolved)
 
     def action_advice(self):
+        if self.active != ui.NETWORK:
+            return
         item = self.current_item()
         if (
             item is None
@@ -733,6 +899,8 @@ class Dashboard(App):
         self.set_notice(text)
 
     def action_preview(self):
+        if self.active != ui.NETWORK:
+            return
         item = self.current_item()
         if (
             item is None
@@ -747,6 +915,7 @@ class Dashboard(App):
         if self.preview or "preview" in self.jobs or "action" in self.jobs:
             return
         key, epoch = data.group_key(item), self.view_epoch
+        selected_key = self.selection.get(ui.NETWORK)
         request_epoch = self.preview_epoch
         requested_frame = self.frame
 
@@ -754,7 +923,7 @@ class Dashboard(App):
             if (
                 epoch != self.view_epoch
                 or request_epoch != self.preview_epoch
-                or self.selection.get(0) != key
+                or self.selection.get(0) != selected_key
                 or self.collection_error
                 or len(self.screen_stack) != 1
                 or isinstance(self.focused, Input)
@@ -780,7 +949,9 @@ class Dashboard(App):
                 return
             self.open_impact(preview)
 
-        self.start_job("preview", partial(data.preview_process, item), resolved)
+        self.start_job(
+            "preview", partial(data.preview_process, self.full_groups[key]), resolved
+        )
         self.set_notice("Checking fresh ownership and management restrictions…")
 
     def open_impact(self, preview):
@@ -853,15 +1024,54 @@ class Dashboard(App):
                     or self.filters.scope
                     or self.filters.development
                 )
-            return data.process_entries(
-                self.frame, self.query_text, self.filters, expanded
+            developer = self.sources["developer"].value
+            evidence = (
+                developer.matches
+                if developer and developer.frame is self.frame
+                else None
             )
-        if self.active == 1:
+            groups = data.process_entries(
+                self.frame,
+                self.query_text,
+                self.filters,
+                expanded,
+                development=evidence,
+            )
+            if not self.network_bindings:
+                return groups
             return [
+                (
+                    ("binding", key, self.binding_key(row)),
+                    replace(group, endpoints=(row,)),
+                )
+                for key, group in groups
+                if not isinstance(group, data.UnresolvedSection)
+                for row in group.endpoints
+            ]
+        if self.active == ui.OVERVIEW:
+            return []
+        if self.active == 1:
+            rows_for_project = [
                 ((rows[0][1].root or rows[0][1].method), (rows, stats))
                 for rows, stats in self.projects or ()
             ]
+            query = self.queries.get(ui.PROJECTS, "").strip().casefold()
+            if query:
+                rows_for_project = [
+                    item
+                    for item in rows_for_project
+                    if query in (item[1][0][0][1].name or "unknown project").casefold()
+                ]
+            if ui.PROJECTS in self.sort_names:
+                rows_for_project.sort(
+                    key=lambda item: (
+                        item[1][0][0][1].name or "unknown project"
+                    ).casefold()
+                )
+            return rows_for_project
         if self.active == 2:
+            if self.docker_mode != "mappings":
+                return self.resource_entries()
             rows = self.docker_data
             if self.docker and not self.docker.error:
                 rows = rows + [
@@ -869,15 +1079,55 @@ class Dashboard(App):
                     for container in self.docker.containers
                     if container.project and not container.mappings
                 ]
+            query = self.queries.get(ui.DOCKER, "").strip().casefold()
+            if query:
+                rows = [
+                    row
+                    for row in rows
+                    if query in row[0].name.casefold()
+                    or query in (row[0].project or "").casefold()
+                ]
+            if ui.DOCKER in self.sort_names:
+                rows = sorted(rows, key=lambda row: row[0].name.casefold())
             return [((row[0].identifier, row[1]), row) for row in rows]
+        if (
+            self.active in (ui.PROCESSES, ui.STORAGE, ui.DIAGNOSTICS)
+            or self.history_mode
+        ):
+            return self.resource_entries()
         if self.result is None:
-            return [(row.id, row) for row in self.saved]
+            query = self.queries.get(ui.CHANGES, "").strip().casefold()
+            rows = [row for row in self.saved if query in row.name.casefold()]
+            if ui.CHANGES in self.sort_names:
+                rows.sort(key=lambda row: row.name.casefold())
+            return [(row.id, row) for row in rows]
+        query = self.queries.get(ui.CHANGES, "").strip().casefold()
         return [
             ((row.kind, (row.before or row.after).key), row)
             for row in self.result[2].changes
+            if not query
+            or query
+            in f"{(row.before or row.after).key.port} {LABELS[row.kind]}".casefold()
         ]
 
+    @staticmethod
+    def binding_key(row):
+        return row.protocol, row.family, row.address, row.port
+
+    @staticmethod
+    def is_binding_key(key):
+        return isinstance(key, tuple) and len(key) == 3 and key[0] == "binding"
+
+    def is_resource_table(self):
+        return (
+            self.active in (ui.PROCESSES, ui.STORAGE, ui.DIAGNOSTICS)
+            or (self.active == ui.DOCKER and self.docker_mode != "mappings")
+            or (self.active == ui.CHANGES and self.history_mode)
+        )
+
     def table_columns(self, width):
+        if self.is_resource_table():
+            return self.resource_columns(width)
         if self.active == 0:
             available = width - 3 - (SIDEBAR_WIDTH if width >= SIDEBAR_AT else 0)
             fields = [("PID", 7), ("Ports / bindings", 19)]
@@ -916,6 +1166,8 @@ class Dashboard(App):
         return (("Port", 11), ("Observed change", 31), ("Evidence", 20))
 
     def table_cells(self, item, columns):
+        if isinstance(item, ui.Entry):
+            return item.cells
         if self.active == 0:
             if isinstance(item, data.UnresolvedSection):
                 marker = "▾" if item.expanded else "▸"
@@ -1023,19 +1275,28 @@ class Dashboard(App):
         table = self.widget("#table", DataTable)
         self.screen_stack[0].set_class(self.size.width < SIDEBAR_AT, "narrow")
         width = self.size.width
-        for index in range(len(VIEWS)):
-            self.widget(f"#view-{index}", Button).set_class(
-                index == self.active, "active"
-            )
-        self.widget("#search", Input).display = self.active == 0
+        for key, index, title, short in ui.NAVIGATION:
+            button = self.widget(f"#view-{index}", Button)
+            button.set_class(index == self.active, "active")
+            label = f"{key} {title if width >= 106 else short}" if width >= 72 else key
+            if str(button.label) != label:
+                button.label = label
+            button.styles.width = len(label) + 2
+        is_overview = self.active == ui.OVERVIEW
+        self.widget("#search", Input).display = not is_overview
+        self.widget("#body", Horizontal).display = not is_overview
+        self.widget("#overview", VerticalScroll).display = is_overview
+        if is_overview:
+            self.widget("#page").update("")
+            self.paint_controls(0, 0)
+            return
         self.entries = self.projection()
         self.entry_index = {key: index for index, (key, _) in enumerate(self.entries)}
         selected = self.entry_index.get(self.selection.get(self.active))
         if (
-            self.active == 0
-            and (selected is None or not follow_selection)
+            (selected is None or not follow_selection)
             and self.entries
-            and not self.selection_lost
+            and not (self.active == ui.NETWORK and self.selection_lost)
         ):
             selected = min(self.page * PAGE, len(self.entries) - 1)
             if (
@@ -1055,6 +1316,15 @@ class Dashboard(App):
 
         def cell(value, column):
             result = Text(literal(value))
+            if self.is_resource_table() and value in (
+                "warning",
+                "restarting",
+                "unhealthy",
+                "dead",
+            ):
+                result.stylize(
+                    "bold" if self.no_color else f"bold {self.current_theme.warning}"
+                )
             result.truncate(columns[column][1], overflow="ellipsis")
             return result
 
@@ -1094,7 +1364,9 @@ class Dashboard(App):
         self.paint_details()
 
     def paint_controls(self, first, count):
-        if self.active == 0:
+        if self.active == ui.OVERVIEW or self.is_resource_table():
+            controls, keys = self.resource_labels()
+        elif self.active == 0:
             sort = self.filters.sort.replace("memory", "known RSS")
             parts = [
                 f"Sort {sort}",
@@ -1102,11 +1374,18 @@ class Dashboard(App):
                 self.filters.scope or "All scopes",
             ]
             if self.filters.development:
-                parts.append("Development candidates")
+                evidence = self.sources["developer"].value
+                parts.append(
+                    "Developer evidence"
+                    if evidence and evidence.frame is self.frame
+                    else "Development port hints"
+                )
+            if self.network_bindings:
+                parts.append("Individual bindings")
             controls = "  |  ".join(parts)
             keys = "/ Search  u Unresolved  Enter Inspect  k Impact  p Pause  ? Help  q Quit"
             if self.size.width >= 120:
-                keys = "/ Search  s Sort  f Filter  u Unresolved  Enter Inspect  k Impact  a Port  r Refresh  p Pause  ? Help  q Quit"
+                keys = "/ Search  s Sort  f Filter  g Group  Enter Inspect  k Impact  a Port  r Refresh  p Pause  ? Help"
         elif self.active in (1, 2):
             acquired = self.context_times.get(self.active)
             controls = (
@@ -1115,6 +1394,10 @@ class Dashboard(App):
                 else "Local context on demand"
             )
             keys = "1 Processes  2 Projects  3 Docker  4 Changes  Enter Details  r Refresh  ? Help  q Quit"
+            if self.active == ui.DOCKER:
+                keys = "g Lifecycle  / Search  Enter Details  r Refresh  ? Help"
+            else:
+                keys = "m Project resources  / Search  s Sort  Enter Details  r Refresh  ? Help"
         else:
             baseline = (
                 self.baseline.name if self.baseline else "choose a saved capture with b"
@@ -1133,13 +1416,17 @@ class Dashboard(App):
                 )
             else:
                 controls = f"Baseline  {baseline}"
-                keys = "b Baseline  c Compare current  t Compare saved  n Save snapshot  r Refresh  ? Help  q Quit"
+                keys = "b Baseline  c Current  t Saved  n Add snapshot  g Recorded history  r Refresh  ? Help"
         self.widget("#controls").update(literal(controls))
         self.widget("#keys").update(keys)
         listing = (
-            f"Rows {first + 1}–{first + count} of {len(self.entries)}  [ / ] pages"
-            if count
-            else "No rows in this view"
+            ""
+            if self.active == ui.OVERVIEW
+            else (
+                f"Rows {first + 1}–{first + count} of {len(self.entries)}  [ / ] pages"
+                if count
+                else "No rows in this view"
+            )
         )
         self.widget("#page").update(listing)
 
@@ -1151,6 +1438,8 @@ class Dashboard(App):
 
     def detail_text(self, *, expanded):
         item = self.current_item()
+        if self.is_resource_table():
+            return self.resource_detail(item) if item else self.resource_empty()
         if item is None:
             if self.active == 0 and self.frame is None and not self.collection_error:
                 return "Collecting the first passive socket inventory…"
@@ -1207,6 +1496,7 @@ class Dashboard(App):
                     else "Unresolved binding owner"
                     for group, _ in rows
                 )
+            descriptions.append(self.project_rss(evidence.root))
             return "\n".join(descriptions)
         if self.active == 2:
             owner, mapping, comparison = item

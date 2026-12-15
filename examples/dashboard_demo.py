@@ -7,11 +7,12 @@ from importlib.metadata import version
 from pathlib import Path
 from time import monotonic, time
 
+from dashboard_resource_fixtures import install_resources
 from textual.binding import Binding
 
 from portsweep import dashboard_data as data
 from portsweep import docker, docker_cli, inventory, management, network_diff, snapshots
-from portsweep.dashboard import VIEWS, Dashboard
+from portsweep.dashboard import VIEWS, Dashboard, ui
 from portsweep.projects import Attribution
 
 
@@ -171,6 +172,7 @@ def install_fixtures():
 
     data.preview_process = preview
     data.execute_preview = data.save_snapshot = disabled
+    return install_resources(host)
 
 
 class DemoDashboard(Dashboard):
@@ -178,9 +180,12 @@ class DemoDashboard(Dashboard):
         Binding("f12", "capture_demo", "Save demonstration frame", priority=True)
     ]
 
-    def __init__(self, directory, *, monochrome=False):
+    def __init__(self, directory, *, monochrome=False, initial_view=ui.OVERVIEW):
         super().__init__(
-            f"{version('portsweep')} / synthetic", interval=120, monochrome=monochrome
+            f"{version('portsweep')} / synthetic",
+            interval=120,
+            monochrome=monochrome,
+            initial_view=initial_view,
         )
         self.directory = directory
         self.frames = 0
@@ -189,7 +194,7 @@ class DemoDashboard(Dashboard):
         if self.directory:
             self.frames += 1
             self.save_screenshot(
-                filename=f"{self.frames:02d}-{VIEWS[self.active].lower()}.svg",
+                filename=f"{self.frames:02d}-{VIEWS[self.active].lower().replace(' / ', '-')}.svg",
                 path=self.directory,
             )
 

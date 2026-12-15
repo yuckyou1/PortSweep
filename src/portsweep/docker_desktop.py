@@ -99,10 +99,11 @@ def _observe(budget):
         return {"status": "unavailable", "reason": "disk_path_or_metadata_unavailable"}
 
 
-def virtual_disk():
+def virtual_disk(*, budget=None):
     if sys.platform != "win32":
         return {"status": "unsupported", "reason": "windows_desktop_only"}
-    return bounded(_observe, 2.0) or {
+    result = _observe(budget) if budget is not None else bounded(_observe, 2.0)
+    return result or {
         "status": "unavailable",
         "reason": "observation_timed_out",
     }

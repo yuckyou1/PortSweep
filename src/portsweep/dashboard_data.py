@@ -46,7 +46,7 @@ def group_key(group):
     return (row.protocol, row.family, row.address, row.port, row.pid)
 
 
-def select_groups(inventory, query, filters):
+def select_groups(inventory, query, filters, *, development=None):
     query = query.lower().strip()
     prefix, separator, term = query.partition(":")
     if not separator:
@@ -64,18 +64,25 @@ def select_groups(inventory, query, filters):
     rows = ScanFilters(
         protocol=filters.protocol,
         non_loopback=filters.scope == "non-loopback",
-        development=filters.development,
+        development=filters.development and development is None,
         process=(term or None) if prefix == "name" else None,
         pid=int(term) if prefix == "pid" else None,
         port=int(term) if prefix == "port" else None,
     ).select(inventory)
+    if filters.development and development is not None:
+        rows = [
+            row
+            for row in rows
+            if row.process is not None
+            and ((row.process.pid, row.process.created), row.port) in development
+        ]
     if filters.scope in tuple(Scope):
         rows = [row for row in rows if row.scope == filters.scope]
     return ordered_groups(sort_endpoints(rows, filters.sort), filters.sort)
 
 
-def process_entries(inventory, query, filters, expanded):
-    groups = select_groups(inventory, query, filters)
+def process_entries(inventory, query, filters, expanded, *, development=None):
+    groups = select_groups(inventory, query, filters, development=development)
     verified = []
     unresolved = []
     for group in groups:

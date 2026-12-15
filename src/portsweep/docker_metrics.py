@@ -129,23 +129,34 @@ def _running_instance(row):
 
 
 def stats(query, records):
+    samples, reason, _ = verified_stats(query, records)
+    return samples, reason
+
+
+def verified_stats(query, records, *, expected=None):
     before = {row.identifier: _running_instance(row) for row in details(query, records)}
-    identifiers = {key for key, instance in before.items() if instance is not None}
+    identifiers = {
+        key
+        for key, instance in before.items()
+        if instance is not None and (expected is None or expected.get(key) == instance)
+    }
     if not identifiers:
         return (
             {},
             "No selected container had a verified running instance."
             if records
             else None,
+            {},
         )
     try:
         observed = _stats(query, identifiers)
     except DockerError as exc:
-        return {}, str(exc)
+        return {}, str(exc), {}
     after = {row.identifier: _running_instance(row) for row in details(query, records)}
-    return {
+    samples = {
         key: sample
         for key, sample in observed.items()
         if before[key] == after.get(key)
         and any(value is not None for value in sample.values())
-    }, None
+    }
+    return samples, None, {key: before[key] for key in samples}

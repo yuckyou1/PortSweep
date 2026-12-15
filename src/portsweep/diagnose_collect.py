@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from queue import Empty, SimpleQueue
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 
 from portsweep import (
     development,
@@ -96,7 +96,26 @@ def _timed_out():
     return Observation("timed_out", limitations=("collector_deadline_expired",))
 
 
-def _parallel(jobs):
+class SourceGate:
+    """Keep a source claimed until its actual worker returns."""
+
+    def __init__(self):
+        self._lock = Lock()
+        self._active = set()
+
+    def claim(self, name):
+        with self._lock:
+            if name in self._active:
+                return False
+            self._active.add(name)
+            return True
+
+    def release(self, name):
+        with self._lock:
+            self._active.remove(name)
+
+
+def _parallel(jobs, *, stop=None, gate=None):
     """Run one daemon worker per admitted source and bound foreground waits."""
     outcomes = SimpleQueue()
     pending = {}
@@ -116,10 +135,18 @@ def _parallel(jobs):
             outcome = Observation(
                 "unavailable", limitations=("collector_response_invalid",)
             )
+        finally:
+            if gate is not None:
+                gate.release(name)
         outcomes.put((name, time.monotonic(), outcome))
 
     try:
         for name, (seconds, read) in jobs.items():
+            if gate is not None and not gate.claim(name):
+                results[name] = Observation(
+                    "unavailable", limitations=("previous_source_call_still_unwinding",)
+                )
+                continue
             budget = resources.Budget(time.monotonic() + seconds, Event())
             pending[name] = budget
             worker = Thread(
@@ -129,12 +156,25 @@ def _parallel(jobs):
                 daemon=True,
             )
             workers.append(worker)
-            worker.start()
+            try:
+                worker.start()
+            except RuntimeError:
+                if gate is not None:
+                    gate.release(name)
+                del pending[name]
+                results[name] = Observation(
+                    "unavailable", limitations=("worker_launch_failed",)
+                )
         while pending:
+            if stop is not None and stop.is_set():
+                results.update({name: Observation("cancelled") for name in pending})
+                break
             wait = max(
                 0,
                 min(budget.deadline for budget in pending.values()) - time.monotonic(),
             )
+            if stop is not None:
+                wait = min(wait, 0.05)
             try:
                 name, ended, outcome = outcomes.get(timeout=wait)
                 if (budget := pending.pop(name, None)) is not None:
@@ -300,12 +340,16 @@ def restart_changes(first, second, first_at, second_at):
 FRESH_WINDOW = 30
 
 
-def _docker_lifecycle(budget, deep):
+def _docker_lifecycle(budget, deep, previous=None):
     with docker.local_query(
         budget=max(0, budget.deadline - time.monotonic() - 0.2), stop=budget.stop
     ) as query:
-        rows, truncated = docker_resources.listing(query)
-        observed = time.time()
+        if previous is not None:
+            rows, truncated = previous.data.records, previous.data.truncated
+            observed = previous.observed
+        else:
+            rows, truncated = docker_resources.listing(query)
+            observed = time.time()
         data = LifecycleCapture(rows, truncated)
         if not deep or not rows:
             return _stamp(
@@ -361,10 +405,10 @@ def _docker_storage(budget):
     )
 
 
-def _desktop(_budget):
+def _desktop(budget, *, direct=False):
     from portsweep.docker_desktop import virtual_disk
 
-    value = virtual_disk()
+    value = virtual_disk(budget=budget) if direct else virtual_disk()
     status = (
         "timed_out"
         if value.get("reason") == "observation_timed_out"
@@ -483,7 +527,7 @@ def _enrich(budget, sockets, processes, *, enabled):
     return _stamp("available", _Enrichment(dev_source, group_source))
 
 
-def capture(mode, categories, paths):
+def capture(mode, categories, paths, *, stop=None, reuse=None, gate=None):
     started = time.time()
     selected = frozenset(categories)
     deep = mode == "deep"
@@ -506,7 +550,10 @@ def capture(mode, categories, paths):
         jobs.update(
             processes=(6.0, _processes),
             docker_storage=(16.0, _docker_storage),
-            virtual_disk=(2.4, _desktop),
+            virtual_disk=(
+                2.4,
+                lambda budget: _desktop(budget, direct=gate is not None),
+            ),
         )
     planned = {
         name: job for name, job in jobs.items() if SOURCE_CATEGORIES[name] in selected
@@ -522,8 +569,20 @@ def capture(mode, categories, paths):
         )
         for name, category in SOURCE_CATEGORIES.items()
     }
-    sources.update(_parallel(planned))
-    if deep and selected & {"network", "system"}:
+    for name, observation in (reuse or {}).items():
+        if (
+            name in planned
+            and observation.current(started).usable
+            and started - observation.observed <= 8
+        ):
+            sources[name] = observation
+            del planned[name]
+    sources.update(_parallel(planned, stop=stop, gate=gate))
+    if (
+        deep
+        and selected & {"network", "system"}
+        and not (stop is not None and stop.is_set())
+    ):
         now = time.time()
         computed = _parallel(
             {
@@ -536,7 +595,9 @@ def capture(mode, categories, paths):
                         enabled=selected,
                     ),
                 )
-            }
+            },
+            stop=stop,
+            gate=gate,
         )["enrichment"]
         for name in ("development", "working_sets"):
             if SOURCE_CATEGORIES[name] in selected:

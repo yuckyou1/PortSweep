@@ -319,6 +319,7 @@ def test_project_and_docker_views_are_opt_in_and_docker_error_is_actionable(
 
     async def scenario():
         app = Dashboard("fixture", interval=100)
+        app.docker_mode = "mappings"
         async with app.run_test() as pilot:
             await until(lambda: app.frame is not None)
             assert calls == []
@@ -346,6 +347,7 @@ def test_docker_compose_context_without_published_port_remains_separate(monkeypa
 
     async def scenario():
         app = Dashboard("fixture", interval=100)
+        app.docker_mode = "mappings"
         async with app.run_test() as pilot:
             await until(lambda: app.frame is not None)
             await pilot.press("3")

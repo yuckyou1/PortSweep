@@ -776,10 +776,13 @@ def _top(stdout, stderr, args):
         )
         return 1
     try:
+        from portsweep.dashboard_views import OVERVIEW
+
         status = Dashboard(
             version("portsweep"),
             interval=args.refresh,
             monochrome=args.no_color or "NO_COLOR" in os.environ,
+            initial_view=OVERVIEW,
         ).run()
     except KeyboardInterrupt:
         return 130
