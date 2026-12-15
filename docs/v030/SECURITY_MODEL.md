@@ -21,6 +21,10 @@ PortSweep observes local workstation resources with the caller's ordinary privil
 
 Process inspection and socket enumeration cannot be atomic. A process can exit or change role after a read. Host and container resource accounts can overlap, and filesystem size is distinct from daemon usage and potential reclamation. Docker may move or change storage between queries. Even local daemon data can be wrong or unauthenticated at the metadata level. Attribute evidence to its provider and timestamp, show stale results separately, and expose partial visibility. Permission denials are ordinary diagnostic states. Privilege escalation is outside runtime operation.
 
+Phase C pins the accepted local Docker transport for each capture. Listed identities and selected templates bound inspection and statistics. The CLI discards statistics when the observed instance changes, escapes terminal labels and excludes identifiers from JSON. Stdout and stderr have independent caps. A local pipe or socket cannot establish the authenticity or upstream behavior of the process serving it. Killing a timed-out CLI process bounds foreground wait while the daemon may complete its submitted read. Test coverage includes malformed projections, duplicate IDs, output overflow and cancellation.
+
+The optional Windows VHDX check pins directories along the documented default path, refuses linked objects and reads metadata without reading guest filesystem data. Host capacity and file allocation retain separate scopes, and an observed file gives no active-disk proof. [Phase C guardrails and tests](PHASE_C.md)
+
 ## Review gates
 
 Review field allowlists, platform refusals, path and identity races, redaction and failure paths before enabling each new source. Test with bounded adversarial fixtures and disposable owned processes. Inspect the released wheel and source files for private data, verify reproducible digests, and retain the separate GitHub environment and PyPI approval controls. [Docker Engine API reference](https://docs.docker.com/reference/api/engine/) · [Release checklist](../release.md)

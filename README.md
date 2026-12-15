@@ -80,6 +80,8 @@ On the v0.3.0 development branch, `scan --dev` can recognize project-backed deve
 
 The development branch also adds `portsweep system` for local CPU, memory and disk capacity. Use `portsweep system --memory --processes --limit 10` to rank application families by observed resident memory. [Phase B resource intelligence](docs/v030/PHASE_B.md)
 
+Use `portsweep docker audit`, `docker storage`, `docker stats` and `docker duplicates` on the development branch to review local Docker lifecycle, accounting, finite resource samples and possible preview overlap. [Phase C Docker resource views](docs/v030/PHASE_C.md)
+
 ### Compare before and after
 
 ```console

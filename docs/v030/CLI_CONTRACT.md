@@ -1,6 +1,6 @@
 # v0.3.0 CLI contract
 
-The host resource commands below describe `0.3.0.dev0`. Docker resource views and diagnostics are proposals for later phases. Phase A adds evidence-based selection to `scan --dev`. Existing command syntax, inventory shape, other filters, summaries, exit status and defaults stay compatible. Existing version 1 schemas for `check`, `projects`, `docker`, `snapshot`, `diff`, and `report` retain keys, types, redaction and meanings. [CLI reference](../cli.md) · [Report schema](../report-schema.md)
+The host and Docker resource commands below describe `0.3.0.dev0`. Diagnostics remain a later proposal. Phase A adds evidence-based selection to `scan --dev`. Existing command syntax, inventory shape, other filters, summaries, exit status and defaults stay compatible. Existing version 1 schemas for `check`, `projects`, `docker`, `snapshot`, `diff`, and `report` retain keys, types, redaction and meanings. [CLI reference](../cli.md) · [Report schema](../report-schema.md)
 
 ## Host and process observations
 
@@ -30,9 +30,9 @@ portsweep docker duplicates --project NAME --json
 portsweep docker stats --limit 8 --json
 ```
 
-The first form remains the existing mapping command, including the same options and schema. The optional first positional token selects a new subcommand. Give each subcommand its own parser and supported filters. Keep exact option matching. Reject cross-mode combinations with usage help. `audit` includes active and inactive records when available. `storage` separates daemon-reported image, container, volume and cache data from optional local virtual-disk metadata. `duplicates` reports clusters and supporting facts, with distinct replicas and environment roles preserved when evidence exists. `stats` is explicit, bounded, and uses a finite sample for selected running containers rather than a stream. It preserves measurement units and source caveats. [Docker storage API changes](https://docs.docker.com/reference/api/engine/version-history/) · [Docker stats documentation](https://docs.docker.com/reference/cli/docker/container/stats/)
+The first form is the existing mapping command. Put resource options after their subcommand. `--port` and `--compact` apply to mappings. Audit and duplicates support `--project`, `--status` and `--limit`. Audit also sorts by project, name, creation date or status. Stats selects up to 16 observed running containers and can rank the sampled set by name, CPU or memory. Storage's `--virtual-disk` requests default Windows Docker Desktop WSL metadata separately from daemon accounting. Exact flags and separate schemas preserve the mapping contract. [Phase C commands and JSON](PHASE_C.md)
 
-Keep lifecycle state, health, reported restart count and time-window restart observations separate. Restart counts and health may be null where a safe data source leaves them out. For duplicate candidates, compare verified daemon scope, Compose project/service, compatible image identity, role and mappings. Recognized replicas, one-off jobs and independently named environments qualify or suppress a finding. A display limit or failed detail request qualifies known counts.
+The lifecycle summary covers all retained rows before display limits. Detail fields may be null even when a listing row is usable. Restart counts describe the reported instance. Preview candidates require shared Compose evidence, the same reported image and target binding shape, and different published host-port sets. A candidate carries low confidence about redundancy. [Docker stats documentation](https://docs.docker.com/reference/cli/docker/container/stats/) · [Docker storage documentation](https://docs.docker.com/reference/cli/docker/system/df/)
 
 ## Findings
 

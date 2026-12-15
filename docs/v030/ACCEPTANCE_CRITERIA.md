@@ -10,6 +10,8 @@ Phase A approval and baseline integration are complete. The [Phase A validation 
 
 The [Phase B validation record](PHASE_B.md) tracks the host resource gate, security tests, paired scan measurements and local packaging. Native macOS capacity and native Linux management support require separate evidence.
 
+The [Phase C validation record](PHASE_C.md) tracks the Docker resource gate, including bounded historical-scale fixtures, read-only live Docker Desktop evidence and releases' legacy mapping compatibility. Live native Linux daemon claims require separate evidence.
+
 ## Functional and compatibility acceptance
 
 | Area | Gate before release |
