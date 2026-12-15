@@ -1,6 +1,6 @@
 # Implementation roadmap and Phase A checkpoint
 
-Local Phase 0 branch `develop/v0.3.0` starts from the exact published `v0.2.0` source. The four later maintenance changes stay available on `main`. Reconcile those changes before application implementation, using a history-preserving integration that includes the Windows state-path and report error fixes. Confirm the branch, commit and clean tracked state before setting `0.3.0.dev0` in Phase A. [Maintenance CI](https://github.com/yuckyou1/PortSweep/actions/runs/48261944737)
+Local `develop/v0.3.0` started from the published `v0.2.0` source. Phase A integrated the four maintenance commits by merging `main` in `65ecd55efb2ed5cf9a652cf2397af2e9fb974663` and set `0.3.0.dev0` in baseline commit `5a8c6ba5defe46e358465e291664a45bcc65e230`. [Maintenance CI](https://github.com/yuckyou1/PortSweep/actions/runs/48261944737)
 
 | Phase | Work | Checkpoint |
 | --- | --- | --- |
@@ -23,4 +23,6 @@ Local Phase 0 branch `develop/v0.3.0` starts from the exact published `v0.2.0` s
 
 ## Decision
 
-**GO for Phase A after owner approval.** The existing verified identity and path boundaries can support a scoped classification improvement without a new dependency, database migration or management redesign. The first change should cover the nonstandard-listener false negative and incidental-root/infrastructure false attribution, with regression fixtures and measurements before broader rollout. Missing native platform measurements limit later capability claims. They do not block controlled Phase A fixtures. Phase 0 stops at this approval checkpoint.
+Phase 0 is accepted. Phase A adds bounded developer evidence and project attribution to the existing CLI routes. [Implementation and validation](PHASE_A.md)
+
+Phase A passed the Windows and non-root Linux regression suites. Phase B is the next approval checkpoint, with a GO recommendation for a separately routed host resource collector. Host-wide resource monitoring, Docker resource commands, diagnostics and dashboard redesign remain later phases.

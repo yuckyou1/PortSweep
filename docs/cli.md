@@ -43,11 +43,13 @@ Filters combine with AND:
 | `--pid PID` | Exact observed PID. Rows with unresolved process ownership may match. |
 | `--port PORT` | Exact local port. Select the protocol separately if needed. |
 | `--min-memory MIB` | Known resident set size of at least the supplied value, in MiB (1,048,576 bytes). Decimals and zero are accepted. Excludes unknown RSS. Covers the whole process, including potentially shared pages. |
-| `--dev` | Verified process name or executable evidence for Node.js on TCP 3000, 5173, or 8080, Python on TCP 5000, 8000, 8080, or 8888, or Java on TCP 8080 or 8443. Indicates a development-service candidate. The same runtime and port can serve production traffic. |
+| `--dev` | TCP listeners with inferred development application or tooling evidence. Verified runtime or executable evidence plus a corroborating local project or verified development-tool parent can qualify on any port. The previous Node.js, Python and Java conventional-port hints remain a weaker fallback for those matching bindings. |
 
 `--sort port` is the default, using the smallest matching port for each group. Name and PID sort ascending. Memory, uptime, and endpoint count sort descending. Unknown values sort last for name, PID, memory, and uptime. `--sort endpoints` requires `--group process` and counts matching bindings within each group.
 
 Scope counts, ownership counts, and deduplicated known RSS describe the matching subset. Both views retain the socket coverage and its limitations. An empty subset on a partial snapshot leaves other bindings unverified. Scope describes a local bind and cannot establish external reachability.
+
+Use `inspect PORT --project` to explain classification and project evidence. An unconventional port needs corroboration beyond the runtime name. A dependency declaration describes the project and leaves the running framework uncertain. The optional dashboard's Processes filter retains its existing conventional-port rule in this phase. [Phase A evidence and limitations](v030/PHASE_A.md)
 
 ## Port preflight
 
@@ -89,11 +91,13 @@ Bind addresses, PIDs, and verified process names are null by default. The opt-in
 
 ## Project context
 
-`projects` reads working directories of verified process instances and checks recognized markers in each directory and up to four ancestors. A repository marker forms a boundary. A repository-only ancestor provides context when no closer manifest is known. Two plausible nested roots are reported as ambiguous. A command checks up to 128 marker directories and 256 verified process identities. It caches evidence within that invocation and derives the display name from the directory basename. Marker contents are excluded.
+`projects` reads working directories of verified process instances and checks recognized markers in each directory and up to four ancestors. Repository markers, the home directory, common application-data roots and filesystem roots bound the walk. A repository-only ancestor provides context when no closer manifest is known. A package workspace declaration can corroborate a nested package. Competing roots without that relationship remain ambiguous. Known Docker, virtualization, browser and system identities are excluded from project inference. A command checks up to 128 marker directories and 256 verified process identities.
 
 `--path PATH` confines the search to a verified local directory. Processes with inaccessible metadata remain unknown. `--process NAME` matches a case-insensitive substring in verified process names. `--port PORT` matches the observed port across protocols. `--sort memory` displays higher known associated RSS first, counted once per verified process instance. `--show-paths` explicitly includes inferred roots in terminal output. `inspect PORT --project --show-paths` uses the same rules. A working directory can differ from the application being served.
 
 `projects --json` schema v1 emits coverage and groups with an `attributed` flag, counts, observed port/protocol pairs, scopes, known RSS, and association evidence. Associations include the evidence method, marker names, verified-identity flag, uptime, and matching endpoint count. Names, PIDs, creation times, and filesystem paths are excluded.
+
+Full terminal project output and `inspect PORT --project` report the role separately from its confidence. Roles cover development applications, development infrastructure, databases and caches, shared infrastructure, system services, ordinary applications and unknown processes. Confidence is confirmed, inferred, ambiguous or unknown. Confirmed refers to consistent recognized executable and process identity evidence. It leaves binary provenance and service intent outside the claim. Declared framework hints come from allowlisted manifest fields in ordinary local files up to 64 KiB each. PortSweep never executes project code and never reads process command lines or process environments for classification. [Management authority](management.md)
 
 ## Docker context
 

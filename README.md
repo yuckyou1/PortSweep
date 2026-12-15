@@ -76,6 +76,8 @@ portsweep check 5432 --docker
 
 Project hints come from working-directory markers. Docker mappings come from a verified local Docker transport. Both provide context alongside host socket ownership. [Project and Docker workflows](examples/project-and-docker.md)
 
+On the v0.3.0 development branch, `scan --dev` can recognize project-backed development listeners on unconventional ports. Use `inspect PORT --project` to see the evidence and its limits. [Phase A developer detection](docs/v030/PHASE_A.md)
+
 ### Compare before and after
 
 ```console

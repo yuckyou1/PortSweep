@@ -6,6 +6,8 @@
 - Deliver all eight Phase 0 documents with evidence, assumptions, compatibility contracts, bounded proposals, threat controls, measured baselines and explicit gaps.
 - Establish separate Phase A owner approval before any app code, package version or release-workflow changes. Reconcile the four maintenance commits on `main` before implementation. Use `0.3.0.dev0` once implementation begins.
 
+Phase A approval and baseline integration are complete. The [Phase A validation record](PHASE_A.md) tracks the developer-evidence acceptance cases, compatibility checks, measured costs and platform limits. Later acceptance rows remain release gates.
+
 ## Functional and compatibility acceptance
 
 | Area | Gate before release |
