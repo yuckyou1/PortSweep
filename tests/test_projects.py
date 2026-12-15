@@ -51,7 +51,7 @@ def test_separate_projects_cache_by_identity_and_directory(tmp_path, monkeypatch
     assert attributor.attribute(PROCESS) is start
     reused_pid = replace(PROCESS, created=101)
     assert attributor.attribute(reused_pid).name == "api"
-    assert calls == [100, 101]
+    assert calls == [100, 100, 101, 101]
     assert set(attributor._directories) == {first, second, tmp_path}
 
 

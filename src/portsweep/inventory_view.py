@@ -28,7 +28,7 @@ class ScanFilters:
     minimum_rss: int | None = None
     development: bool = False
 
-    def select(self, inventory: Inventory) -> list[Endpoint]:
+    def select(self, inventory: Inventory, *, classifier=None) -> list[Endpoint]:
         needle = self.process.casefold() if self.process is not None else None
         matches = []
         for endpoint in inventory.endpoints:
@@ -55,9 +55,13 @@ class ScanFilters:
             ):
                 continue
             if self.development:
-                hint = identify_service(endpoint) if process is not None else None
-                if hint is None or not hint.development_candidate:
-                    continue
+                if classifier is not None:
+                    if not classifier.matches(endpoint):
+                        continue
+                else:
+                    hint = identify_service(endpoint) if process is not None else None
+                    if hint is None or not hint.development_candidate:
+                        continue
             matches.append(endpoint)
         return matches
 

@@ -51,6 +51,62 @@ DOCKER_INFRASTRUCTURE = frozenset(
     }
 )
 
+BROWSERS = frozenset(
+    {
+        "arc",
+        "brave",
+        "chrome",
+        "chromium",
+        "firefox",
+        "msedge",
+        "opera",
+        "safari",
+        "vivaldi",
+    }
+)
+SYSTEM_SERVICES = frozenset(
+    {
+        "csrss",
+        "init",
+        "kthreadd",
+        "launchd",
+        "lsass",
+        "services",
+        "smss",
+        "svchost",
+        "system",
+        "systemd",
+        "wininit",
+        "winlogon",
+    }
+)
+VIRTUALIZATION = frozenset(
+    {
+        "hyper-v",
+        "vmcompute",
+        "vmmem",
+        "vmmemwsl",
+        "vmms",
+        "vmwp",
+        "wsl",
+        "wslhost",
+        "wslrelay",
+        "wslservice",
+    }
+)
+SHARED_SERVICES = frozenset({"apache2", "caddy", "httpd", "nginx", "sshd", "traefik"})
+
+
+def basename(value: str | None) -> str:
+    return PureWindowsPath(value).name.casefold().removesuffix(".exe") if value else ""
+
+
+def excludes_project(name: str | None, executable: str | None) -> bool:
+    names = {basename(name), basename(executable)}
+    return is_docker_infrastructure(name, executable) or bool(
+        names & (BROWSERS | SYSTEM_SERVICES | VIRTUALIZATION | SHARED_SERVICES)
+    )
+
 
 def is_docker_infrastructure(name: str | None, executable: str | None) -> bool:
     names = {

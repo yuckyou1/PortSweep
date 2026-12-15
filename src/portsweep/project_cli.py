@@ -48,7 +48,13 @@ def _association(group, attribution, observed):
     }
 
 
-def _show_group(console, rows, summary, observed, *, compact, show_paths):
+def _explain(console, item):
+    console.print(Text(f"  Classification: {item.category} ({item.confidence})"))
+    for detail in (*item.evidence, *item.limitations):
+        console.print(Text(f"    {output.literal(detail)}"))
+
+
+def _show_group(console, rows, summary, observed, *, compact, show_paths, classifier):
     first = rows[0][1]
     title = (
         f"Inferred project: {output.literal(first.name)}"
@@ -86,6 +92,8 @@ def _show_group(console, rows, summary, observed, *, compact, show_paths):
         if not compact and evidence.root is not None:
             detail += f" / {evidence.evidence} ({', '.join(evidence.markers)})"
         console.print(Text(detail))
+        if classifier is not None:
+            _explain(console, classifier.classify(group.endpoints[0]))
     if compact and first.markers:
         console.print(Text(f"  Marker evidence: {', '.join(first.markers)}"))
 
@@ -114,7 +122,7 @@ def run(console, stderr, args):
             "The selected project root is unavailable or cannot be verified as local."
         )
         return 1
-    inventory = collect(port=args.port, details=False)
+    inventory = collect(port=args.port, details=True, include_account=False)
     rows = ScanFilters(process=args.process).select(inventory)
     groups = group_associations(rows, attributor)
     if args.sort == "memory":
@@ -149,6 +157,11 @@ def run(console, stderr, args):
             )
         )
     else:
+        from portsweep.development import Classifier
+
+        classifier = (
+            None if args.compact else Classifier(inventory, attributor=attributor)
+        )
         if not groups:
             console.print("No visible project evidence matches these filters.")
         for entries, stats in groups:
@@ -159,6 +172,7 @@ def run(console, stderr, args):
                 inventory.observed,
                 compact=args.compact,
                 show_paths=args.show_paths,
+                classifier=classifier,
             )
         output._notes(console, inventory)
         console.print(
@@ -167,10 +181,12 @@ def run(console, stderr, args):
     return 0 if inventory.usable else 1
 
 
-def inspect_context(console, inventory, *, show_paths=False):
-    attributor = Attributor()
+def inspect_context(console, inventory, *, show_paths=False, docker_view=None):
+    from portsweep.development import Classifier
+
+    classifier = Classifier(inventory, docker_view=docker_view)
     for group in group_processes(list(inventory.endpoints)):
-        item = attributor.attribute(group.process)
+        item = classifier.attributor.attribute(group.process)
         identity = f"PID {group.process.pid}" if group.process else "Unverified owner"
         name = output.literal(item.name) if item.name else "Unknown"
         source = f" ({', '.join(item.markers)})" if item.markers else ""
@@ -179,3 +195,4 @@ def inspect_context(console, inventory, *, show_paths=False):
         )
         if show_paths and item.root is not None:
             console.print(Text(f"  Root: {output.literal(str(item.root))}"))
+        _explain(console, classifier.classify(group.endpoints[0]))

@@ -73,7 +73,7 @@ def _windows_fixed_drive(anchor):
 
 
 @contextmanager
-def _windows_directory(path):
+def _windows_handle(path, *, directory):
     from ctypes import wintypes as win
 
     class TagInfo(ctypes.Structure):
@@ -99,8 +99,10 @@ def _windows_directory(path):
     kernel.GetFileInformationByHandleEx.restype = win.BOOL
     kernel.CloseHandle.argtypes = [win.HANDLE]
     kernel.CloseHandle.restype = win.BOOL
-    # Open the directory itself and keep it from being replaced during the walk.
-    handle = kernel.CreateFileW(str(path), 0x80, 1, None, 3, 0x02200000, None)
+    # Open the object itself, without sharing writes or permitting replacement.
+    access = 0x80 if directory else 0x80000000
+    flags = 0x02200000 if directory else 0x00200000
+    handle = kernel.CreateFileW(str(path), access, 1, None, 3, flags, None)
     if handle in (None, ctypes.c_void_p(-1).value):
         raise ctypes.WinError(ctypes.get_last_error())
     try:
@@ -110,13 +112,60 @@ def _windows_directory(path):
         ):
             raise ctypes.WinError(ctypes.get_last_error())
         if (
-            not info.attributes & stat.FILE_ATTRIBUTE_DIRECTORY
+            bool(info.attributes & stat.FILE_ATTRIBUTE_DIRECTORY) != directory
             or info.attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
         ):
-            raise UnsafePath("linked or non-directory component")
-        yield
+            raise UnsafePath("linked or unexpected path component")
+        yield kernel, handle
     finally:
         kernel.CloseHandle(handle)
+
+
+@contextmanager
+def _windows_directory(path):
+    with _windows_handle(path, directory=True):
+        yield
+
+
+def _read_windows_file(path, limit):
+    from ctypes import wintypes as win
+
+    class StandardInfo(ctypes.Structure):
+        _fields_ = [
+            ("allocated", ctypes.c_longlong),
+            ("size", ctypes.c_longlong),
+            ("links", win.DWORD),
+            ("delete_pending", ctypes.c_ubyte),
+            ("directory", ctypes.c_ubyte),
+        ]
+
+    with _windows_handle(path, directory=False) as (kernel, handle):
+        kernel.GetFileType.argtypes = [win.HANDLE]
+        kernel.GetFileType.restype = win.DWORD
+        if kernel.GetFileType(handle) != 1:
+            raise UnsafePath("not a local disk file")
+        info = StandardInfo()
+        if not kernel.GetFileInformationByHandleEx(
+            handle, 1, ctypes.byref(info), ctypes.sizeof(info)
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if info.links != 1 or info.delete_pending or not 0 <= info.size <= limit:
+            raise UnsafePath("linked, unstable, or oversized file")
+        kernel.ReadFile.argtypes = [
+            win.HANDLE,
+            ctypes.c_void_p,
+            win.DWORD,
+            ctypes.POINTER(win.DWORD),
+            ctypes.c_void_p,
+        ]
+        kernel.ReadFile.restype = win.BOOL
+        buffer = ctypes.create_string_buffer(limit + 1)
+        read = win.DWORD()
+        if not kernel.ReadFile(handle, buffer, limit + 1, ctypes.byref(read), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if read.value != info.size:
+            raise UnsafePath("file changed during the read")
+        return buffer.raw[: read.value]
 
 
 def ordinary_entry(info: os.stat_result) -> bool:
@@ -186,3 +235,39 @@ class LocalFilesystem:
                 dir_fd=descriptor,
                 follow_symlinks=False,
             )
+
+    def read_regular(self, path: Path, limit: int) -> bytes:
+        """Read at most the supplied byte limit from a pinned ordinary file."""
+        with self.directory(path.parent) as directory:
+            self.verify(path)
+            if directory is None:
+                return _read_windows_file(path, limit)
+            before = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+            if (
+                not stat.S_ISREG(before.st_mode)
+                or before.st_nlink != 1
+                or before.st_size > limit
+            ):
+                raise UnsafePath("file type or size exceeds the read policy")
+            fd = os.open(
+                path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory
+            )
+            with os.fdopen(fd, "rb") as stream:
+                opened = os.fstat(stream.fileno())
+                if (
+                    not stat.S_ISREG(opened.st_mode)
+                    or opened.st_nlink != 1
+                    or not os.path.samestat(before, opened)
+                ):
+                    raise UnsafePath("file changed before opening")
+                data = stream.read(limit + 1)
+                after = os.fstat(stream.fileno())
+            if (
+                len(data) > limit
+                or len(data) != opened.st_size
+                or after.st_nlink != 1
+                or (opened.st_mtime_ns, opened.st_ctime_ns)
+                != (after.st_mtime_ns, after.st_ctime_ns)
+            ):
+                raise UnsafePath("file changed or exceeded the read budget")
+            return data

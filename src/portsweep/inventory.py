@@ -127,7 +127,12 @@ def _native_field(process, field_name):
 
 
 def read_owner(
-    pid: int, observed: float, *, details: bool = True, include_memory: bool = True
+    pid: int,
+    observed: float,
+    *,
+    details: bool = True,
+    include_memory: bool = True,
+    include_account: bool = True,
 ) -> Owner:
     """Read only allowed metadata and verify a fresh instance before attribution."""
     try:
@@ -141,7 +146,9 @@ def read_owner(
 
             name = _native_field(process, "name")
             executable = _native_field(process, "exe") if details else None
-            username = _read_field(process.username) if details else None
+            username = (
+                _read_field(process.username) if details and include_account else None
+            )
             memory = _read_field(process.memory_info) if include_memory else None
 
         # A second instance bypasses the first object's cached creation time.
@@ -173,6 +180,7 @@ def collect(
     probe: bool = False,
     observe_activity: bool = False,
     details: bool | None = None,
+    include_account: bool = True,
     resolve_owners: bool = True,
     owner_reader=None,
 ) -> Inventory:
@@ -257,6 +265,8 @@ def collect(
                 owners[pid] = Owner(OwnerStatus.UNAVAILABLE)
             elif owner_reader is not None:
                 owners[pid] = owner_reader(pid, observed)
+            elif details and not include_account:
+                owners[pid] = read_owner(pid, observed, include_account=False)
             elif details:
                 owners[pid] = read_owner(pid, observed)
             else:

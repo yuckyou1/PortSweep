@@ -7,8 +7,10 @@ from pathlib import Path
 
 import psutil
 
+from portsweep import project_metadata
 from portsweep.inventory import ProcessInfo
 from portsweep.local_fs import LocalFilesystem, UnsafePath, ordinary_entry
+from portsweep.services import excludes_project
 
 MARKERS = (
     "package.json",
@@ -17,6 +19,7 @@ MARKERS = (
     "go.mod",
     "pom.xml",
     "build.gradle",
+    "build.gradle.kts",
     ".git",
     "compose.yaml",
     "compose.yml",
@@ -45,6 +48,7 @@ class Attribution:
     method: str
     root: Path | None = None
     markers: tuple[str, ...] = ()
+    detail: str | None = None
 
     @property
     def name(self) -> str | None:
@@ -52,7 +56,7 @@ class Attribution:
 
     @property
     def evidence(self) -> str:
-        return EVIDENCE[self.method]
+        return self.detail or EVIDENCE[self.method]
 
 
 def _working_directory(process: ProcessInfo) -> Path | None:
@@ -73,6 +77,7 @@ class Attributor:
         self.root = root.absolute() if root is not None else None
         self._identities: dict[tuple[int, float], Attribution] = {}
         self._directories: dict[Path, tuple[str, ...] | None] = {}
+        self._metadata: dict[Path, project_metadata.Metadata] = {}
         try:
             self._fs = LocalFilesystem()
         except OSError:
@@ -86,6 +91,11 @@ class Attributor:
     def attribute(self, process: ProcessInfo | None) -> Attribution:
         if process is None:
             return Attribution("unverified")
+        if excludes_project(process.name, process.executable):
+            return Attribution(
+                "outside_root" if self.root is not None else "no_markers",
+                detail="Infrastructure and browser identities are excluded from project inference",
+            )
         key = (process.pid, process.created)
         if key not in self._identities:
             if len(self._identities) >= MAX_PROCESSES:
@@ -122,6 +132,38 @@ class Attributor:
             raise UnsafePath("project markers unavailable")
         return cached
 
+    def _manifest(self, root, markers):
+        if root not in self._metadata:
+            self._metadata[root] = project_metadata.read(self._fs, root, markers)
+        return self._metadata[root]
+
+    def metadata(self, process: ProcessInfo, attribution: Attribution):
+        """Return declared project hints only while the original instance is visible."""
+        if attribution.root is None:
+            return project_metadata.Metadata()
+        data = self._manifest(attribution.root, attribution.markers)
+        try:
+            cwd = _working_directory(process)
+        except (psutil.Error, OSError, NotImplementedError, RuntimeError, ValueError):
+            return None
+        return (
+            data if cwd is not None and cwd.is_relative_to(attribution.root) else None
+        )
+
+    def _nearest_project(self, candidates):
+        nearest, markers = candidates[0]
+        if len(candidates) == 1:
+            return nearest, markers
+        if "package.json" in markers and all(
+            "package.json" in parent_markers
+            and self._manifest(parent, parent_markers).includes_workspace(
+                nearest.relative_to(parent)
+            )
+            for parent, parent_markers in candidates[1:]
+        ):
+            return nearest, markers
+        return None
+
     def _infer(self, process: ProcessInfo) -> Attribution:
         if self._fs is None:
             return Attribution("unavailable")
@@ -135,10 +177,31 @@ class Attributor:
             return Attribution("identity_changed")
         if self.root is not None and not cwd.is_relative_to(self.root):
             return Attribution("outside_root")
+        try:
+            home = Path.home()
+        except (OSError, RuntimeError):
+            return Attribution("unavailable")
+        boundaries = {
+            home,
+            home / "AppData",
+            home / "AppData/Local",
+            home / "AppData/Local/Temp",
+            home / "AppData/LocalLow",
+            home / "AppData/Roaming",
+            home / ".cache",
+            home / ".config",
+            home / ".local",
+            home / ".local/share",
+        }
+        if cwd in boundaries:
+            return Attribution(
+                "no_markers",
+                detail="Generic application directories do not establish a project",
+            )
         candidates = []
         try:
             for directory in (cwd, *cwd.parents)[:MAX_ANCESTORS]:
-                if directory == directory.parent:
+                if directory in boundaries or directory == directory.parent:
                     break
                 if (
                     directory not in self._directories
@@ -150,12 +213,17 @@ class Attributor:
                     candidates.append((directory, markers))
                 if ".git" in markers or directory == self.root:
                     break
-        except OSError:
+            chosen = self._nearest_project(candidates) if candidates else None
+            if candidates and _working_directory(process) != cwd:
+                return Attribution("identity_changed")
+        except (psutil.NoSuchProcess, psutil.ZombieProcess):
+            return Attribution("identity_changed")
+        except (psutil.Error, OSError, NotImplementedError, RuntimeError, ValueError):
             return Attribution("unavailable")
-        if len(candidates) > 1:
-            return Attribution("ambiguous")
         if not candidates:
             return Attribution("no_markers")
-        root, markers = candidates[0]
+        if chosen is None:
+            return Attribution("ambiguous")
+        root, markers = chosen
         method = "cwd_marker" if root == cwd else "ancestor_marker"
         return Attribution(method, root, markers)

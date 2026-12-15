@@ -294,7 +294,7 @@ def _parser() -> argparse.ArgumentParser:
     inspect.add_argument(
         "--project",
         action="store_true",
-        help="show inferred working-directory evidence",
+        help="explain development classification and inferred project evidence",
     )
     inspect.add_argument(
         "--show-paths", action="store_true", help="show project roots with --project"
@@ -723,6 +723,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "scan":
         from portsweep.inventory_view import ScanFilters
 
+        classifier = None
+        if args.dev:
+            from portsweep.development import Classifier
+
+            classifier = Classifier(inventory)
         filters = ScanFilters(
             protocol=args.protocol,
             non_loopback=args.non_loopback,
@@ -733,7 +738,9 @@ def main(argv: list[str] | None = None) -> int:
             development=args.dev,
         )
         order = "port" if args.sort == "endpoints" else args.sort
-        endpoints = sort_endpoints(filters.select(inventory), order)
+        endpoints = sort_endpoints(
+            filters.select(inventory, classifier=classifier), order
+        )
         output.scan(
             stdout,
             endpoints,
@@ -744,14 +751,17 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         output.inspect(stdout, port, protocol, inventory)
-        if args.project:
-            from portsweep import project_cli
-
-            project_cli.inspect_context(stdout, inventory, show_paths=args.show_paths)
+        view = None
         if args.docker:
             from portsweep import docker_cli
 
-            docker_cli.render(
-                stdout, docker_cli.capture().for_ports({port}, protocol), inventory
+            view = docker_cli.capture().for_ports({port}, protocol)
+        if args.project:
+            from portsweep import project_cli
+
+            project_cli.inspect_context(
+                stdout, inventory, show_paths=args.show_paths, docker_view=view
             )
+        if view is not None:
+            docker_cli.render(stdout, view, inventory)
     return 0
