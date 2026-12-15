@@ -122,13 +122,31 @@ def test_file_creation_is_exclusive_and_stdout_unadorned(
     out = capsys.readouterr()
     assert not out.out and "already exists" in out.err
     assert target.read_bytes() == data
-    assert (
-        cli.main(
-            ["report", "scan", "--output", str(tmp_path / "absent" / "report.json")]
+
+
+def test_export_to_missing_directory_is_actionable(report_state, tmp_path, capsys):
+    directory = tmp_path / "absent"
+    assert cli.main(["report", "scan", "--output", str(directory / "report.json")]) == 1
+    out = capsys.readouterr()
+    assert not out.out and "Choose an existing output directory" in out.err
+    assert not directory.exists()
+
+
+def test_export_permission_error_is_actionable(
+    report_state, tmp_path, monkeypatch, capsys
+):
+    from portsweep import reports
+
+    def deny(*args):
+        raise PermissionError("file permissions denied")
+
+    with monkeypatch.context() as context:
+        context.setattr(reports.os, "open", deny)
+        assert (
+            cli.main(["report", "scan", "--output", str(tmp_path / "report.json")]) == 1
         )
-        == 1
-    )
-    assert "Could not write report" in capsys.readouterr().err
+    out = capsys.readouterr()
+    assert not out.out and "Choose a destination you can write to" in out.err
 
 
 def test_missing_history_empty_export_and_corrupt_database(

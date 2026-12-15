@@ -17,7 +17,11 @@ def test_top_requires_extra_with_clear_message(monkeypatch, capsys):
     monkeypatch.setattr(builtins, "__import__", no_textual)
     assert cli.main(["top"]) == 1
     output = capsys.readouterr()
-    assert "[tui]" in output.err and not output.out and "\x1b" not in output.err
+    guidance = " ".join(output.err.split())
+    assert 'python -m pip install "portsweep[tui]"' in guidance
+    assert 'pipx install --force "portsweep[tui]"' in guidance
+    assert 'python -m pip install ".[tui]"' in guidance
+    assert not output.out and "\x1b" not in output.err
 
 
 def test_redirected_top_never_starts_terminal_driver(monkeypatch, capsys):

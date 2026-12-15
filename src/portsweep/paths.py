@@ -6,14 +6,18 @@ from pathlib import Path
 
 
 def state_directory() -> Path:
-    home = Path.home()
-    if sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
-        return (base if base.is_absolute() else home / "AppData/Local") / "PortSweep"
     if sys.platform == "darwin":
-        return home / "Library/Application Support/PortSweep"
-    base = Path(os.environ.get("XDG_STATE_HOME") or home / ".local/state")
-    return (base if base.is_absolute() else home / ".local/state") / "portsweep"
+        return Path.home() / "Library/Application Support/PortSweep"
+    if sys.platform == "win32":
+        variable, fallback, name = "LOCALAPPDATA", "AppData/Local", "PortSweep"
+    else:
+        variable, fallback, name = "XDG_STATE_HOME", ".local/state", "portsweep"
+
+    if (configured := os.environ.get(variable)) and (
+        base := Path(configured)
+    ).is_absolute():
+        return base / name
+    return Path.home() / fallback / name
 
 
 def history_path() -> Path:

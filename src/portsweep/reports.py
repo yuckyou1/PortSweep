@@ -186,7 +186,16 @@ def write(stream, payload, format_name, output: Path | None):
         if os.name == "nt" and not ordinary_windows_path(output):
             raise ExportError("Use an ordinary local output file path.")
         # Exclusive creation rejects existing files, including symlinks.
-        fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except (FileNotFoundError, NotADirectoryError) as exc:
+            raise ExportError(
+                "Could not write report. Choose an existing output directory."
+            ) from exc
+        except PermissionError as exc:
+            raise ExportError(
+                "Could not write report. Choose a destination you can write to."
+            ) from exc
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as target:
             _serialize(target, payload, format_name)
     except FileExistsError as exc:
