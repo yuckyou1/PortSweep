@@ -16,7 +16,7 @@ Use `portsweep COMMAND --help` for arguments and defaults. All long options requ
 | `doctor` | Socket collection, metadata capabilities, and local history location. |
 | `diagnose [--quick or --deep] [--category CATEGORY] [--json]` | Evidence-based, read-only resource findings on the v0.3.0 development branch. [Rules, thresholds and coverage](v030/PHASE_D.md) |
 | `watch [--interval SECONDS] [--duration SECONDS] [--port PORT] [--tcp or --udp] [--non-loopback] [--record]` | Foreground samples. Two seconds by default. Only `--record` stores observations. |
-| `top [--refresh SECONDS] [--no-color]` | Open the optional keyboard dashboard. Refreshes every four seconds by default. Accepts whole seconds from 2 through 120. |
+| `top [--refresh SECONDS] [--no-color]` | Open the optional interactive dashboard on Overview. The Network timer defaults to four seconds and accepts whole seconds from 2 through 120. See [dashboard controls](dashboard.md). |
 | `history [--port PORT] [--days DAYS]` | Recorded evidence. Seven-day default. |
 | `storage status` | History location, size, schema, and counts. |
 | `storage prune --days DAYS [--dry-run or --yes]` | Preview removal and require an interactive confirmation or the exact `--yes` flag. |
@@ -52,7 +52,7 @@ Filters combine with AND:
 
 Scope counts, ownership counts, and deduplicated known RSS describe the matching subset. Both views retain the socket coverage and its limitations. An empty subset on a partial snapshot leaves other bindings unverified. Scope describes a local bind and cannot establish external reachability.
 
-Use `inspect PORT --project` to explain classification and project evidence. An unconventional port needs corroboration beyond the runtime name. A dependency declaration describes the project and leaves the running framework uncertain. The optional dashboard's Processes filter retains its existing conventional-port rule in this phase. [Phase A evidence and limitations](v030/PHASE_A.md)
+Use `inspect PORT --project` to explain classification and project evidence. An unconventional port needs corroboration beyond the runtime name. A dependency declaration describes the project and leaves the running framework uncertain. The dashboard's Network developer filter loads the same bounded classification on demand. Its status identifies the conventional-port fallback while fresh evidence is unavailable. [Phase A evidence and limitations](v030/PHASE_A.md)
 
 ## Port preflight
 

@@ -1,4 +1,4 @@
-# Implementation roadmap and Phase E checkpoint
+# Implementation roadmap and Phase F checkpoint
 
 Local `develop/v0.3.0` started from the published `v0.2.0` source. Phase A integrated the four maintenance commits by merging `main` in `65ecd55efb2ed5cf9a652cf2397af2e9fb974663` and set `0.3.0.dev0` in baseline commit `5a8c6ba5defe46e358465e291664a45bcc65e230`. [Maintenance CI](https://github.com/yuckyou1/PortSweep/actions/runs/48261944737)
 
@@ -9,7 +9,7 @@ Local `develop/v0.3.0` started from the published `v0.2.0` source. Phase A integ
 | B Host resources | Introduce `system`, low-cost memory and CPU samples, verified local disk capacity, opt-in bounded process collection, and application, ancestry and project views. | Require measured collection bounds, explicit field availability, and no authorization from the expanded inventory. |
 | C Docker resources | Add compatible read-only `audit`, `storage`, `duplicates`, and `stats` dispatch. Start with exact local endpoints and limited fields. Investigate per-field Docker version support and virtual-disk metadata as optional capabilities. | Validate legacy Docker output, version and alias handling, privacy-safe lifecycle evidence, bounded stats and storage accounting. |
 | D Diagnostics | Add shared evidence-backed rules, stable IDs, explicit disk policy, redacted JSON and manual next steps. | Review deterministic rules, duplicate ambiguity, conflicts, metrics without sufficient evidence, and uncertainty propagation. |
-| E Dashboard | Wire shared observations and findings to Overview, Processes, Projects, Docker, Storage and Changes. Keep existing `1`–`4` routes. Add `0` for Overview and `5` for Storage as initial proposals, with the help overlay and monochrome mode. | Run narrow/wide Textual and real-terminal tests. Verify keyboard access, stale values, single-flight refresh and safe process-action isolation. |
+| E Dashboard | Deliver Overview, Network, Processes, Projects, Docker, Storage, Diagnostics and Changes. Preserve `1`–`4`, and add `0`, `5`, `6`, and `7`. Reuse existing typed collectors and the Network confirmation. | Review Windows ConPTY, Linux-on-WSL2, narrow/wide rendering, stale states, single-flight refresh, and process-action isolation. Obtain standalone Windows Terminal owner acceptance. |
 | F Stabilization | Repeat the baseline on comparable environments, run compatibility and safety suites, complete dependency, schema and packaging audits. | Resolve material regressions, verify reproducible artifact hashes and publish a scoped platform matrix. |
 | G Release | Prepare changelog, documentation and distribution artifacts. Review exact release SHA, hosted CI, version and digest policy with the owner. | Obtain separate approval for tag, GitHub release and protected OIDC publication. |
 
@@ -29,4 +29,6 @@ Phase B adds the independently routed `system` command. [Phase B implementation 
 
 Phase C adds bounded, read-only Docker lifecycle, storage, statistics and preview evidence. [Phase C implementation and validation](PHASE_C.md)
 
-Phase D adds unified diagnostic findings with source coverage, confidence, and manual investigative actions. Phase E is the next owner approval checkpoint. Dashboard work should reuse the diagnostic model and keep slow sources out of synchronous refresh. [Phase D implementation and validation](PHASE_D.md)
+Phase D adds unified diagnostic findings with source coverage, confidence, and manual investigative actions. [Phase D implementation and validation](PHASE_D.md)
+
+Phase E delivers the eight-view dashboard and measured collection limits. Phase F requires explicit owner approval. Standalone Windows Terminal acceptance remains open. [Phase E implementation and validation](PHASE_E.md)

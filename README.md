@@ -107,6 +107,8 @@ For a pipx installation, use `pipx install --force "portsweep[tui]"` to reinstal
 
 Search by name, PID, or port and sort by known RSS or binding count. Expand unresolved observations individually and inspect project markers, local Docker mappings, and saved-state changes from the keyboard. Requesting an impact preview runs fresh verification. Stopping a process requires separate explicit authorization. [Dashboard usage and shortcuts](docs/dashboard.md)
 
+The v0.3.0 development branch opens `top` on a workstation overview and adds process, storage, and diagnostic views alongside Network, Projects, Docker, and Changes. Install `".[tui]"` from the development checkout to try them. [Phase E development and validation](docs/v030/PHASE_E.md)
+
 ## Observe, review, and export
 
 ```console

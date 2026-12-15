@@ -27,6 +27,8 @@ The optional Windows VHDX check pins directories along the documented default pa
 
 Phase D gives diagnostics no process-management entry point. Rules receive typed observations and produce static inspection actions. They cannot run their suggestions. A reported expected-port conflict uses the passive preflight contract. Unresolved owners, changed identities, expired observations and failed collectors stay visible and cannot confer authorization. Docker queries reuse the pinned local transport and accept cooperative cancellation. Diagnostic JSON uses an explicit evidence projection with no raw resource identifiers or source paths. [Phase D guardrails and tests](PHASE_D.md)
 
+Phase E keeps management access in Network and runs resource views with read-only collectors. Docker stats check a full container ID and running epoch before and after collection. History reads existing bounded SQLite observations and resource samples remain in memory. Terminal labels and details are literal text. Cancelled or superseded jobs cannot update the visible observation, and still-unwinding providers retain their concurrency slot. [Phase E guardrails and validation](PHASE_E.md)
+
 ## Review gates
 
 Review field allowlists, platform refusals, path and identity races, redaction and failure paths before enabling each new source. Test with bounded adversarial fixtures and disposable owned processes. Inspect the released wheel and source files for private data, verify reproducible digests, and retain the separate GitHub environment and PyPI approval controls. [Docker Engine API reference](https://docs.docker.com/reference/api/engine/) · [Release checklist](../release.md)

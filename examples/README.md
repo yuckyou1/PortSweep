@@ -5,6 +5,11 @@
 With PortSweep installed, run `python examples/demo.py` to render synthetic
 IPv4 TCP and IPv6 UDP inventory on any platform.
 
+Install the development checkout with `python -m pip install ".[tui]"` and run
+`python examples/dashboard_demo.py --capture-dir reports/dashboard-demo` to try
+the eight workspace views with synthetic evidence. F12 exports the rendered
+frame. The demo disables process termination. [Dashboard guide](../docs/dashboard.md)
+
 In an interactive standard-user Windows session, run the full walkthrough:
 
 ```console
