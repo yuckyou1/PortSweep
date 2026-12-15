@@ -122,7 +122,18 @@ class Jobs:
                     pass  # The terminal has already closed.
 
         job.thread = Thread(target=work, name=f"portsweep-top-{job.name}", daemon=True)
-        job.thread.start()
+        try:
+            job.thread.start()
+        except RuntimeError:
+            # Delivery stays asynchronous so callers can mark the observation loading.
+            loop.call_soon(
+                self._finish,
+                job,
+                None,
+                "Unable to start a local collection worker.",
+                "unavailable",
+                monotonic(),
+            )
 
     def _finish(self, job, value, error, status, ended):
         if self.running.get(job.name) is not job:
@@ -165,8 +176,10 @@ class Jobs:
         self.stopped.set()
         for job in (*self.waiting.values(), *self.running.values()):
             job.stop.set()
+        self.names.difference_update(self.waiting)
         self.waiting.clear()
         end = monotonic() + grace
         if grace:
             for job in self.running.values():
-                job.thread.join(max(0, end - monotonic()))
+                if job.thread.ident is not None:
+                    job.thread.join(max(0, end - monotonic()))

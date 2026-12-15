@@ -220,7 +220,7 @@ def overview(app):
     return Group(grid, Text(""), *lines)
 
 
-def process_rows(source, projects, mode, developer):
+def process_rows(source, projects, mode, developer, *, show_private):
     if source.value is None:
         return []
     value = source.value
@@ -270,7 +270,7 @@ def process_rows(source, projects, mode, developer):
                 if group.project_attributed
                 else "Project attribution unresolved"
             )
-        if value.private:
+        if value.private and show_private:
             unique = group.totals["uss_bytes"]
             private = group.totals["private_bytes"]
             description.append(

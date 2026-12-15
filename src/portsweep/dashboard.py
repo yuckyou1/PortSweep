@@ -212,6 +212,7 @@ class Dashboard(Workspace, App):
         self.page = 0
         self.page_keys = {}
         self.full_groups = {}
+        self.management_labels = {}
         self.summary = None
         self.projects = None
         self.docker = None
@@ -441,6 +442,7 @@ class Dashboard(Workspace, App):
                 )
         else:
             self.frame, self.summary, self.full_groups = captured
+            self.management_labels.clear()
             self.collection_error = None
             selected = self.selection.get(0)
             if (
@@ -1194,7 +1196,7 @@ class Dashboard(Workspace, App):
                 "PID": str(owner.pid if owner else row.pid or "—"),
                 "Ports / bindings": ports,
                 "Known RSS": memory(owner.rss) if owner else "—",
-                "Management": data.capability(self.full_groups[data.group_key(item)]),
+                "Management": self.management_label(item),
             }
             for title, _ in columns:
                 if title == "Scope":
@@ -1263,6 +1265,13 @@ class Dashboard(Workspace, App):
             "owner_comparison_unverified": "Ownership uncertain",
         }.get(item.evidence, "Inspect evidence")
         return (f"{binding.key.port}/{binding.key.protocol}", label, evidence)
+
+    def management_label(self, item):
+        # A presentation hint for this inventory. Preview and execution recheck safety.
+        key = data.group_key(item)
+        if key not in self.management_labels:
+            self.management_labels[key] = data.capability(self.full_groups[key])
+        return self.management_labels[key]
 
     def paint(self, *, follow_selection=True):
         if (
@@ -1558,7 +1567,7 @@ class Dashboard(Workspace, App):
         group = self.full_groups[data.group_key(item)]
         process = group.process
         bindings = group.endpoints
-        capability = data.capability(group)
+        capability = self.management_label(group)
         if process:
             tcp = sum(row.protocol == "tcp" for row in bindings)
             lines = [

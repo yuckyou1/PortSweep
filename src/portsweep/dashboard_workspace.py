@@ -19,6 +19,7 @@ class Workspace:
         self.queries = {}
         self.sort_names = set()
         self.process_mode = "application"
+        self.pending_project_collection = False
         self.docker_mode = "lifecycle"
         self.network_bindings = False
         self.history_mode = False
@@ -58,6 +59,10 @@ class Workspace:
         def apply(value, error, status):
             if error:
                 value = Observation(status or "unavailable", limitations=(error,))
+            elif not isinstance(value, Observation):
+                value = Observation(
+                    "unavailable", limitations=("collector_response_invalid",)
+                )
             source.finish(value)
             if name == "host" and value.usable:
                 sections = value.data.sections
@@ -70,13 +75,16 @@ class Workspace:
                 for key, amount in (("cpu", cpu), ("memory", ram)):
                     if amount is not None:
                         self.samples[key].append(amount)
-            if (
-                name == "processes"
-                and value.usable
-                and self.active == ui.PROCESSES
-                and self.process_mode == "project"
-            ):
-                self.collect_project_groups()
+            if name == "processes":
+                projects_selected = (
+                    self.active == ui.PROJECTS and self.pending_project_collection
+                )
+                self.pending_project_collection = False
+                if value.usable and (
+                    projects_selected
+                    or (self.active == ui.PROCESSES and self.process_mode == "project")
+                ):
+                    self.collect_project_groups()
             if name == "diagnostics" and value.usable:
                 self.selection.pop(ui.DIAGNOSTICS, None)
             if (
@@ -150,8 +158,10 @@ class Workspace:
         )
 
     def collect_project_groups(self, force=False):
-        observation = self.sources["processes"].observation
-        if observation is None:
+        source = self.sources["processes"]
+        observation = source.observation
+        if observation is None or not source.fresh(ui.FRESHNESS["processes"]):
+            self.pending_project_collection = self.active == ui.PROJECTS
             self.collect_process_view(force=True)
             return
         current = self.sources["process-projects"].value
@@ -231,6 +241,9 @@ class Workspace:
 
     def action_more_resource(self):
         if self.active == ui.PROCESSES:
+            if "processes" in self.jobs:
+                self.set_notice("Wait for process collection or cancel it with x.")
+                return
             self.private_memory = not self.private_memory
             self.collect_process_view(force=True)
         elif self.active == ui.PROJECTS:
@@ -323,6 +336,7 @@ class Workspace:
                 sources["process-projects"],
                 self.process_mode,
                 developer.value if developer.fresh(ui.FRESHNESS["developer"]) else None,
+                show_private=self.private_memory,
             )
         elif self.active == ui.DOCKER:
             rows = ui.docker_rows(

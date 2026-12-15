@@ -108,6 +108,36 @@ def test_load_search_sort_filter_resize_and_keyboard_isolation(monkeypatch):
     asyncio.run(scenario())
 
 
+def test_management_label_cache_tracks_full_footprint_and_resets_on_refresh(
+    monkeypatch,
+):
+    first = binding(3000, 42)
+    current = use_fixture(monkeypatch, first, binding(3001, 42))
+    observations = []
+
+    def capability(group):
+        ports = {row.port for row in group.endpoints}
+        observations.append(ports)
+        return "Protected" if 3001 in ports else "Requires review"
+
+    monkeypatch.setattr(data, "capability", capability)
+
+    async def scenario():
+        app = Dashboard("fixture", interval=120)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await until(lambda: app.frame is not None)
+            await pilot.press("/", *"3000", "enter")
+            assert app.management_label(app.current_item()) == "Protected"
+            assert observations == [{3000, 3001}]
+            current[0] = frame(first)
+            app.request_inventory(manual=True)
+            await until(lambda: "inventory" not in app.jobs)
+            assert app.management_label(app.current_item()) == "Requires review"
+            assert observations == [{3000, 3001}, {3000}]
+
+    asyncio.run(scenario())
+
+
 def test_refresh_coalesces_preserves_selection_and_rejects_reused_pid(monkeypatch):
     first, other = binding(3000, 200), binding(4000, 300)
     current = use_fixture(monkeypatch, first, other)

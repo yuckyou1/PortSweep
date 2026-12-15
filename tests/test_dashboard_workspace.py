@@ -11,7 +11,13 @@ pytest.importorskip("textual")
 from test_dashboard import until
 from textual.widgets import DataTable, Input
 
-from portsweep import dashboard_data, dashboard_resources, diagnose_collect, inventory
+from portsweep import (
+    dashboard_data,
+    dashboard_jobs,
+    dashboard_resources,
+    diagnose_collect,
+    inventory,
+)
 from portsweep.dashboard import Dashboard
 from portsweep.dashboard_dialogs import Details, Impact
 from portsweep.dashboard_jobs import Jobs
@@ -236,6 +242,108 @@ def test_retired_worker_holds_slot_and_late_output_cannot_apply():
         asyncio.run(run())
     finally:
         release.set()
+
+
+def test_worker_start_failure_releases_slot_for_next_refresh(monkeypatch):
+    launch = dashboard_jobs.Thread.start
+
+    def fail_once(thread):
+        if thread.name == "portsweep-top-first":
+            raise RuntimeError("synthetic worker limit")
+        return launch(thread)
+
+    monkeypatch.setattr(dashboard_jobs.Thread, "start", fail_once)
+    applied = []
+
+    async def run():
+        queue = Jobs(Event(), lambda: None)
+        assert queue.submit(
+            "first", lambda _: 1, lambda *args: applied.append(args), 1, "docker"
+        )
+        assert queue.submit(
+            "second", lambda _: 2, lambda *args: applied.append(args), 1, "docker"
+        )
+        await until(lambda: not queue.names)
+        assert applied[0][2] == "unavailable"
+        assert applied[1] == (2, None, None)
+        queue.close(grace=0.01)
+
+    asyncio.run(run())
+
+
+def test_malformed_observation_is_unavailable_and_refresh_can_recover(
+    monkeypatch, demo
+):
+    original = dashboard_resources.collect_host
+    monkeypatch.setattr(dashboard_resources, "collect_host", lambda *_, **__: None)
+
+    async def run():
+        app = Dashboard("fixture", interval=120, initial_view=OVERVIEW)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await until(lambda: app.sources["host"].state == "unavailable")
+            assert app.sources["host"].note == "collector response invalid"
+            monkeypatch.setattr(dashboard_resources, "collect_host", original)
+            await pilot.press("r")
+            await until(lambda: app.sources["host"].state == "current")
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("keys", "job"),
+    [
+        ("0", "host"),
+        ("6", "processes"),
+        ("2m", "process-projects"),
+        ("3", "lifecycle"),
+        ("3", "container-stats"),
+        ("5d", "docker-storage"),
+        ("5m", "virtual-disk"),
+        ("7d", "diagnostics"),
+        ("4g", "history"),
+        ("1", "developer"),
+    ],
+)
+def test_quitting_stops_expensive_workers_without_late_delivery(
+    monkeypatch, demo, keys, job
+):
+    adapters = {
+        "host": "collect_host",
+        "processes": "collect_processes",
+        "process-projects": "collect_process_projects",
+        "lifecycle": "collect_lifecycle",
+        "container-stats": "collect_stats",
+        "docker-storage": "collect_storage",
+        "virtual-disk": "collect_disk",
+        "diagnostics": "collect_diagnostics",
+        "history": "collect_history",
+        "developer": "classify_network",
+    }
+    stopped = Event()
+
+    def collect(budget, *args, **kwargs):
+        if budget.stop.wait(3):
+            stopped.set()
+        return Observation("available", "too late", 1)
+
+    monkeypatch.setattr(dashboard_resources, adapters[job], collect)
+
+    async def run():
+        app = Dashboard("fixture", interval=120)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await until(lambda: app.frame)
+            await pilot.press(*keys)
+            if job == "container-stats":
+                await until(lambda: app.sources["lifecycle"].value and app.entries)
+                await pilot.press("/", *"preview-green", "enter", "m")
+            elif job == "developer":
+                app.collect_development(force=True)
+            await until(lambda: job in app.scheduler.running)
+            await pilot.press("q")
+        await until(stopped.is_set)
+        assert app.sources[job].value is None
+
+    asyncio.run(run())
 
 
 def test_native_gate_rejects_duplicate_expired_provider_until_physically_finished():
