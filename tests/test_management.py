@@ -192,7 +192,14 @@ def test_linux_pinned_process_rejects_a_changed_executable(monkeypatch, tmp_path
     monkeypatch.setattr(linux_process.psutil, "PROCFS_PATH", "/proc", raising=False)
     monkeypatch.setattr(linux_process.os, "getuid", lambda: 1000, raising=False)
     monkeypatch.setattr(linux_process.os, "geteuid", lambda: 1000, raising=False)
-    monkeypatch.setattr(linux_process.os, "readlink", lambda _: "same-namespace")
+    readlink = linux_process.os.readlink
+
+    def namespace_link(path, *args, **kwargs):
+        if linux_process.Path(path).parent.name == "ns":
+            return "same-namespace"
+        return readlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(linux_process.os, "readlink", namespace_link)
     monkeypatch.setattr(
         linux_process.Path, "read_text", lambda _: "0::/user-1000.slice/session.scope"
     )

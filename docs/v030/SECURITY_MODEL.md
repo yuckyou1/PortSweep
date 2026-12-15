@@ -29,6 +29,8 @@ Phase D gives diagnostics no process-management entry point. Rules receive typed
 
 Phase E keeps management access in Network and runs resource views with read-only collectors. Docker stats check a full container ID and running epoch before and after collection. History reads existing bounded SQLite observations and resource samples remain in memory. Terminal labels and details are literal text. Cancelled or superseded jobs cannot update the visible observation, and still-unwinding providers retain their concurrency slot. [Phase E guardrails and validation](PHASE_E.md)
 
+Phase F applies the verified local-directory chain to legacy history on Windows and Linux, and limits the daemon-facing Docker helper to inventory routes. Named snapshots retain their existing platform rules. Windows state directories rely on their existing inherited ACLs. On POSIX, SQLite still reopens paths by name, so the pre-open directory checks and post-open identity comparison reduce races within the same-user trust boundary. [Security findings and regressions](PHASE_F.md#security-findings-and-remediation)
+
 ## Review gates
 
 Review field allowlists, platform refusals, path and identity races, redaction and failure paths before enabling each new source. Test with bounded adversarial fixtures and disposable owned processes. Inspect the released wheel and source files for private data, verify reproducible digests, and retain the separate GitHub environment and PyPI approval controls. [Docker Engine API reference](https://docs.docker.com/reference/api/engine/) · [Release checklist](../release.md)

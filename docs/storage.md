@@ -8,7 +8,7 @@ Recorded watch sessions and named snapshots share one SQLite database. PortSweep
 | Linux | `$XDG_STATE_HOME/portsweep/history.sqlite3`, or `~/.local/state/portsweep/history.sqlite3` |
 | macOS | `~/Library/Application Support/PortSweep/history.sqlite3` |
 
-Named snapshot commands require a verified local state path. They accept ordinary directories on supported Windows fixed drives and approved Linux filesystem types. Linked, redirected, and unverifiable paths are refused. macOS still supports the existing watch storage path when its backend permits collection. Named snapshots require a supported path verifier.
+History and named snapshot commands on Windows and Linux require a verified local state path. They accept ordinary directories on supported Windows fixed drives and approved Linux filesystem types. Linked, redirected, and unverifiable paths are refused. macOS supports the existing watch storage path when its backend permits collection. Named snapshots require a supported path verifier.
 
 ## Named snapshot lifecycle
 

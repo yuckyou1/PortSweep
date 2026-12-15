@@ -16,6 +16,8 @@ The [Phase D validation record](PHASE_D.md) tracks the diagnostic gate, includin
 
 The [Phase E validation record](PHASE_E.md) covers the bounded dashboard, real terminal captures, cancellation, measured latency and read-only routes. Standalone Windows Terminal owner acceptance is an explicit checkpoint alongside the next phase approval.
 
+The [Phase F validation record](PHASE_F.md) covers source findings and regressions, paired benchmarks, async and soak evidence, supply chain, and the current platform and blocker matrix. Standalone Windows Terminal acceptance and approval to start Phase G remain separate from local engineering validation.
+
 ## Functional and compatibility acceptance
 
 | Area | Gate before release |

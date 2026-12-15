@@ -1,4 +1,4 @@
-# Implementation roadmap and Phase F checkpoint
+# Implementation roadmap and Phase G checkpoint
 
 Local `develop/v0.3.0` started from the published `v0.2.0` source. Phase A integrated the four maintenance commits by merging `main` in `65ecd55efb2ed5cf9a652cf2397af2e9fb974663` and set `0.3.0.dev0` in baseline commit `5a8c6ba5defe46e358465e291664a45bcc65e230`. [Maintenance CI](https://github.com/yuckyou1/PortSweep/actions/runs/48261944737)
 
@@ -31,4 +31,6 @@ Phase C adds bounded, read-only Docker lifecycle, storage, statistics and previe
 
 Phase D adds unified diagnostic findings with source coverage, confidence, and manual investigative actions. [Phase D implementation and validation](PHASE_D.md)
 
-Phase E delivers the eight-view dashboard and measured collection limits. Phase F requires explicit owner approval. Standalone Windows Terminal acceptance remains open. [Phase E implementation and validation](PHASE_E.md)
+Phase E delivers the eight-view dashboard and measured collection limits. Standalone Windows Terminal acceptance remains open. [Phase E implementation and validation](PHASE_E.md)
+
+Phase F hardens local state, Docker query admission, dashboard workers, and Windows process collection under the feature freeze. Phase G engineering and public publication are separate approval gates. The latter requires exact-source hosted CI, standalone terminal acceptance, verified artifacts, and protected trusted publishing. [Phase F findings and release blockers](PHASE_F.md)

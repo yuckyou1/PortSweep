@@ -48,3 +48,5 @@ The existing `tools/benchmark_dashboard.py` produced the dashboard scale data. T
 [Phase D](PHASE_D.md) records quick and deep diagnostic timing, category-specific collection, paired scan/system/Docker measurements against Phase C, rule and encoding costs, traced memory and cancellation.
 
 [Phase E](PHASE_E.md#performance) compares the exact Phase D source with the expanded dashboard. It separates initial host rendering, later Docker readiness, matched Network timings, synthetic display cost, process memory, terminal navigation and cancellation.
+
+[Phase F](PHASE_F.md#performance-investigation) compares the exact Phase E source with the hardened build. It records Windows parent snapshot costs, verified process collection, remaining Docker daemon latency, concurrent enrichment and the 5,000-binding renderer profile.
