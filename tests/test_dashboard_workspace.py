@@ -166,13 +166,17 @@ def test_deep_cancellation_keeps_quick_findings_and_navigation(demo):
             retained = app.sources["diagnostics"].value
             await pilot.press("d")
             await until(lambda: "diagnostics" in app.scheduler.running)
+            assert "Showing previous quick findings" in str(
+                app.widget("#controls").content
+            )
             await pilot.press("1")
             assert app.active == NETWORK and "diagnostics" in app.jobs
             await pilot.press("7", "x")
             await until(lambda: "diagnostics" not in app.jobs)
             assert app.sources["diagnostics"].state == "cancelled"
             assert app.sources["diagnostics"].value is retained
-            assert "Stale" in str(app.widget("#controls").content)
+            controls = str(app.widget("#controls").content)
+            assert "Stale" in controls and "Showing previous quick findings" in controls
 
     asyncio.run(run())
 

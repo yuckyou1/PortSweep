@@ -6,6 +6,7 @@ import sys
 from collections import namedtuple
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from threading import Event
 from time import monotonic
@@ -14,7 +15,7 @@ from types import SimpleNamespace as NS
 import psutil
 import pytest
 
-from portsweep import cli, inventory, resource_view, resources
+from portsweep import cli, inventory, resource_view, resources, system_cli
 from portsweep.projects import Attribution
 
 
@@ -442,6 +443,11 @@ def test_cli_privacy_and_terminal_safety(monkeypatch, capsys, tmp_path):
     )
     counts.update(enumerated=1, attempted=1, verified=1)
     monkeypatch.setattr(
+        system_cli,
+        "datetime",
+        NS(now=lambda tz: datetime(2026, 12, 31, microsecond=123450, tzinfo=tz)),
+    )
+    monkeypatch.setattr(
         resources,
         "processes",
         lambda *a, **kw: resources.ProcessCapture((row,), counts),
@@ -469,10 +475,12 @@ def test_cli_privacy_and_terminal_safety(monkeypatch, capsys, tmp_path):
     assert payload["schema"] == "portsweep.system" and payload["schema_version"] == 1
     observed = payload["sections"]["processes"]["data"]["groups"][0]["processes"][0]
     assert observed == {"id": "process-1", "rss_bytes": 1024}
+    assert "12345" in payload["captured_at"]
+    assert '"pid"' not in captured.out
     assert not captured.err
     assert all(
         secret not in captured.out
-        for secret in ("sensitive", "PrivateUsername", "12345", "executable", "secret")
+        for secret in ("sensitive", "PrivateUsername", "executable", "secret")
     )
     monkeypatch.setenv("COLUMNS", "20")
     assert cli.main(args) == 0

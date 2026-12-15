@@ -431,8 +431,9 @@ class Workspace:
             ), "d Docker storage  m WSL disk  x Cancel  Enter Inspect  r Refresh"
         if active == ui.DIAGNOSTICS:
             category = self.finding_category or "All categories"
+            diagnosis = s["diagnostics"]
             mode = self.diagnostic_mode.title()
-            status = s["diagnostics"].describe(30)
+            status = diagnosis.describe(30)
             if "diagnostics" in self.scheduler.waiting:
                 status = "Queued for collector capacity"
             elif (
@@ -440,6 +441,8 @@ class Workspace:
             ) is not None and not job.retired:
                 elapsed = max(0, int(monotonic() - (job.deadline - job.seconds)))
                 status = f"Collecting · {elapsed}s · x to cancel"
+            if diagnosis.value and diagnosis.state not in ("current", "partial"):
+                status += f" · Showing previous {diagnosis.value[0]} findings"
             return (
                 f"{mode}  |  {status}  |  {category}  |  {'Warnings' if self.warning_filter else 'All severities'}",
                 (

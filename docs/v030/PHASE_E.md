@@ -34,7 +34,7 @@ The event loop owns selection, rendering, freshness and result application. Phas
 | Diagnostics | `r` requests quick and `d` deep. Quick can reuse host, socket and lifecycle inputs up to eight seconds old. `x` retires the visible result immediately and signals its provider. |
 | History | Explicit visit or refresh. Existing observations for the last 24 hours, capped at 500 rows. No schema migration or automatic resource history. |
 
-The interface distinguishes loading, current, refreshing, stale, partial, unavailable, unsupported, timed out and cancelled. An expired or failed refresh may retain the previously usable observation with its age and a stale marker. Pause disables automatic ticks and allows explicitly requested and in-flight work. Shutdown signals all workers, suppresses deliveries and limits the terminal-side join to 250 ms. Native OS calls and daemon requests can take longer to unwind. Docker transport continues to own and stop its bounded CLI child.
+The interface distinguishes loading, current, refreshing, stale, partial, unavailable, unsupported, timed out and cancelled. An expired or failed refresh may retain the previously usable observation with its age and a stale marker. Diagnostics names the retained capture mode during a new request and after a failed or cancelled request. Pause disables automatic ticks and allows explicitly requested and in-flight work. Shutdown signals all workers, suppresses deliveries and limits the terminal-side join to 250 ms. Native OS calls and daemon requests can take longer to unwind. Docker transport continues to own and stop its bounded CLI child.
 
 ## Security and privacy
 
@@ -42,12 +42,14 @@ Network is the only view with a termination shortcut. It uses the existing pinne
 
 The regression suite covers stale selections, unsafe confirmation, protected processes, PID reuse, moved endpoints, restricted Docker contexts, missing optional dependencies and native Windows disposable targets. New tests cover all navigation sizes, input focus, monochrome, timed-out retained data, diagnostic cancellation, slot retention, late delivery, stats tied to the lifecycle generation and a 5,000-container table with terminal/markup injection. All live modification tests use dedicated disposable test processes. Synthetic screenshots and the walkthrough exercise the actual confirmation sheet with signal delivery disabled.
 
+An existing system JSON privacy test searched for the fixture PID's digits anywhere in the response. The test now uses a capture timestamp containing the same digits and checks the serialized process fields and redactions directly.
+
 ## Verification and platform limits
 
 | Environment | Phase E evidence |
 | --- | --- |
 | Native Windows 11, Python 3.12.3 | 572 passed, 8 platform/capability skips. Native ConPTY captured all eight views, handled live resize and restored the terminal on Ctrl+C. Synthetic Textual driver covered 80×24, 100×30, 120×40, 160×50 and 200×60. |
-| Non-root Linux Docker on WSL2, Python 3.12.16, kernel 5.15.167.4 | 558 passed, 22 platform/capability skips. No host daemon socket or network. The existing pidfd permission refusals remain in effect. |
+| Non-root Linux Docker on WSL2, Python 3.12.16, kernel 5.15.167.4 | 558 passed, 22 platform/capability skips. An installed-wheel Linux PTY run exercised navigation, cancellation, resize and terminal restoration. No host daemon socket or network. The existing pidfd permission refusals remain in effect. |
 | macOS | No Phase E runtime or hosted run. Existing explicit capability limits apply. |
 | Standalone Windows Terminal | Owner acceptance remains pending. A real ConPTY session and Textual's test driver provide independent renderer and interaction evidence. |
 
