@@ -15,7 +15,14 @@ from types import SimpleNamespace as NS
 import psutil
 import pytest
 
-from portsweep import cli, inventory, resource_view, resources, system_cli
+from portsweep import (
+    cli,
+    inventory,
+    resource_view,
+    resources,
+    system_cli,
+    windows_process,
+)
 from portsweep.projects import Attribution
 
 
@@ -63,6 +70,51 @@ def collect(**options):
 
 def raises(error):
     raise error
+
+
+def test_windows_ancestry_snapshot_keeps_per_process_identity_checks(monkeypatch):
+    calls = []
+    identities = {10: iter((1.0, 1.0)), 20: iter((2.0, 2.0)), 30: iter((3.0, 30.0))}
+
+    def process(pid):
+        row = fake_process(pid)
+        row.create_time = lambda: next(identities[pid])
+        row.ppid = lambda: pytest.fail("parent snapshot was ignored")
+        return row
+
+    def parents(pids, active):
+        assert active()
+        calls.append(pids)
+        return {20: 10, 30: 10}
+
+    monkeypatch.setattr(resources.sys, "platform", "win32")
+    monkeypatch.setattr(psutil, "pids", lambda: [10, 20, 30])
+    monkeypatch.setattr(psutil, "Process", process)
+    monkeypatch.setattr(windows_process, "parent_pids", parents)
+    result = collect(ancestry=True)
+    assert calls == [{10, 20, 30}]
+    assert [(row.identity, row.parent) for row in result.rows] == [
+        ((10, 1.0), None),
+        ((20, 2.0), 10),
+    ]
+    assert result.counts["identity_changed"] == 1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows Toolhelp process snapshot")
+def test_native_windows_parent_snapshot_for_disposable_child():
+    with subprocess.Popen(
+        [sys.executable, "-I", "-u", "-c", "print('ready'); input()"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as child:
+        try:
+            assert child.stdout.readline().strip() == "ready"
+            observed = windows_process.parent_pids({child.pid}, lambda: True)
+            assert observed == {child.pid: os.getpid()}
+        finally:
+            child.stdin.close()
+            child.wait(timeout=5)
 
 
 def test_host_physical_and_paging_distinguish_zero_and_invalid(monkeypatch):

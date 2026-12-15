@@ -497,6 +497,28 @@ def test_source_deadline_and_failure_preserve_other_collector_result():
     assert results["denied"].limitations == ("collector_query_failed",)
 
 
+def test_dependent_enrichment_starts_while_unrelated_collector_waits():
+    completed = Event()
+
+    def storage(_):
+        return Observation("available" if completed.wait(2) else "timed_out")
+
+    def enrich(_, inputs):
+        assert inputs["processes"].data == 42
+        completed.set()
+        return Observation("available", "enriched")
+
+    result = diagnose_collect._parallel(
+        {
+            "storage": (3, storage),
+            "processes": (3, lambda _: Observation("available", 42)),
+        },
+        followup=("enrichment", {"processes"}, 2, enrich),
+    )
+    assert result["storage"].status == "available"
+    assert result["enrichment"].data == "enriched"
+
+
 def test_remote_or_unavailable_docker_does_not_hide_other_sources(monkeypatch):
     monkeypatch.setenv("DOCKER_HOST", "tcp://remote.invalid:2375")
     monkeypatch.delenv("DOCKER_CONTEXT", raising=False)

@@ -325,7 +325,17 @@ def _cpu_total(proc):
 
 
 def _first_process(
-    pid, observed, *, memory, cpu, ancestry, executable, private, needle, counts
+    pid,
+    observed,
+    *,
+    memory,
+    cpu,
+    ancestry,
+    parent_snapshot,
+    executable,
+    private,
+    needle,
+    counts,
 ):
     proc = psutil.Process(pid)
     with proc.oneshot():
@@ -336,7 +346,13 @@ def _first_process(
         if needle is not None and not (name and needle in name.casefold()):
             return None, "filtered" if name else "unreadable"
         path = _native_field(proc, "exe") if executable else None
-        parent = byte_count(_safe(proc.ppid)) if ancestry else None
+        parent = None
+        if ancestry:
+            parent = byte_count(
+                _safe(proc.ppid)
+                if parent_snapshot is None
+                else parent_snapshot.get(pid)
+            )
         memory_info = _safe(proc.memory_info) if memory else None
         footprint = None
         if private:
@@ -418,8 +434,18 @@ def processes(budget, *, memory, cpu, ancestry, executable, private, needle):
     pids = sorted({pid for pid in incoming if type(pid) is int and pid > 0})
     counts["enumerated"] = len(pids)
     cutoff = began + max(0, budget.deadline - began) * (0.55 if cpu else 1)
+    candidates = pids[:MAX_PROCESSES]
+    parent_snapshot = None
+    if ancestry and candidates and sys.platform == "win32" and budget.active():
+        from portsweep.windows_process import parent_pids
+
+        parent_snapshot = _safe(
+            lambda: parent_pids(
+                set(candidates), lambda: budget.active() and monotonic() < cutoff
+            )
+        )
     rows = []
-    for pid in pids[:MAX_PROCESSES]:
+    for pid in candidates:
         if not budget.active() or monotonic() >= cutoff:
             break
         counts["attempted"] += 1
@@ -431,6 +457,7 @@ def processes(budget, *, memory, cpu, ancestry, executable, private, needle):
                 memory=memory,
                 cpu=cpu,
                 ancestry=ancestry,
+                parent_snapshot=parent_snapshot,
                 executable=executable,
                 private=use_private,
                 needle=needle,

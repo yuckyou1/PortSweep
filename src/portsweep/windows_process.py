@@ -26,6 +26,23 @@ ERROR_MORE_DATA = 234
 ERROR_INVALID_PARAMETER = 87
 WAIT_TIMEOUT = 258
 WAIT_OBJECT_0 = 0
+TH32CS_SNAPPROCESS = 0x00000002
+ERROR_NO_MORE_FILES = 18
+
+
+class ProcessEntry(ct.Structure):
+    _fields_ = [
+        ("size", w.DWORD),
+        ("usage", w.DWORD),
+        ("pid", w.DWORD),
+        ("heap", ct.c_size_t),
+        ("module", w.DWORD),
+        ("threads", w.DWORD),
+        ("parent", w.DWORD),
+        ("priority", w.LONG),
+        ("flags", w.DWORD),
+        ("name", w.WCHAR * 260),
+    ]
 
 
 class SidAndAttributes(ct.Structure):
@@ -72,6 +89,38 @@ def _check(result):
     if not result:
         raise ct.WinError(ct.get_last_error())
     return result
+
+
+def parent_pids(pids, active):
+    """Read parent PID hints for one read-only inventory sample."""
+    kernel = ct.WinDLL("kernel32", use_last_error=True)
+    create = _api(kernel, "CreateToolhelp32Snapshot", w.HANDLE, w.DWORD, w.DWORD)
+    close = _api(kernel, "CloseHandle", w.BOOL, w.HANDLE)
+    entry_ptr = ct.POINTER(ProcessEntry)
+    first = _api(kernel, "Process32FirstW", w.BOOL, w.HANDLE, entry_ptr)
+    advance = _api(kernel, "Process32NextW", w.BOOL, w.HANDLE, entry_ptr)
+    handle = create(TH32CS_SNAPPROCESS, 0)
+    if handle == ct.c_void_p(-1).value:
+        raise ct.WinError(ct.get_last_error())
+    try:
+        result = {}
+        entry = ProcessEntry()
+        entry.size = ct.sizeof(entry)
+        step = first
+        while active():
+            if not step(handle, ct.byref(entry)):
+                error = ct.get_last_error()
+                if error != ERROR_NO_MORE_FILES:
+                    raise ct.WinError(error)
+                break
+            if entry.pid in pids:
+                result[entry.pid] = entry.parent
+            if len(result) == len(pids):
+                break
+            step = advance
+        return result
+    finally:
+        close(handle)
 
 
 class WindowsAPI:

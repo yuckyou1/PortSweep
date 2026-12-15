@@ -115,7 +115,7 @@ class SourceGate:
             self._active.remove(name)
 
 
-def _parallel(jobs, *, stop=None, gate=None):
+def _parallel(jobs, *, stop=None, gate=None, followup=None):
     """Run one daemon worker per admitted source and bound foreground waits."""
     outcomes = SimpleQueue()
     pending = {}
@@ -140,34 +140,50 @@ def _parallel(jobs, *, stop=None, gate=None):
                 gate.release(name)
         outcomes.put((name, time.monotonic(), outcome))
 
+    def launch(name, seconds, read):
+        if stop is not None and stop.is_set():
+            results[name] = Observation("cancelled")
+            return
+        if gate is not None and not gate.claim(name):
+            results[name] = Observation(
+                "unavailable", limitations=("previous_source_call_still_unwinding",)
+            )
+            return
+        budget = resources.Budget(time.monotonic() + seconds, Event())
+        pending[name] = budget
+        worker = Thread(
+            target=collect,
+            args=(name, budget, read),
+            name=f"portsweep-diagnose-{name}",
+            daemon=True,
+        )
+        workers.append(worker)
+        try:
+            worker.start()
+        except RuntimeError:
+            if gate is not None:
+                gate.release(name)
+            del pending[name]
+            results[name] = Observation(
+                "unavailable", limitations=("worker_launch_failed",)
+            )
+
     try:
         for name, (seconds, read) in jobs.items():
-            if gate is not None and not gate.claim(name):
-                results[name] = Observation(
-                    "unavailable", limitations=("previous_source_call_still_unwinding",)
-                )
-                continue
-            budget = resources.Budget(time.monotonic() + seconds, Event())
-            pending[name] = budget
-            worker = Thread(
-                target=collect,
-                args=(name, budget, read),
-                name=f"portsweep-diagnose-{name}",
-                daemon=True,
-            )
-            workers.append(worker)
-            try:
-                worker.start()
-            except RuntimeError:
-                if gate is not None:
-                    gate.release(name)
-                del pending[name]
-                results[name] = Observation(
-                    "unavailable", limitations=("worker_launch_failed",)
-                )
-        while pending:
+            launch(name, seconds, read)
+        while pending or followup is not None:
             if stop is not None and stop.is_set():
                 results.update({name: Observation("cancelled") for name in pending})
+                if followup is not None:
+                    results[followup[0]] = Observation("cancelled")
+                break
+            if followup is not None:
+                name, dependencies, seconds, read = followup
+                if dependencies <= results.keys():
+                    inputs = {key: results[key] for key in dependencies}
+                    launch(name, seconds, lambda budget: read(budget, inputs))
+                    followup = None
+            if not pending:
                 break
             wait = max(
                 0,
@@ -577,28 +593,25 @@ def capture(mode, categories, paths, *, stop=None, reuse=None, gate=None):
         ):
             sources[name] = observation
             del planned[name]
-    sources.update(_parallel(planned, stop=stop, gate=gate))
-    if (
-        deep
-        and selected & {"network", "system"}
-        and not (stop is not None and stop.is_set())
-    ):
+
+    def enrich(budget, inputs):
         now = time.time()
-        computed = _parallel(
-            {
-                "enrichment": (
-                    3.0,
-                    lambda budget: _enrich(
-                        budget,
-                        sources["sockets"].current(now),
-                        sources["processes"].current(now),
-                        enabled=selected,
-                    ),
-                )
-            },
-            stop=stop,
-            gate=gate,
-        )["enrichment"]
+        return _enrich(
+            budget,
+            inputs.get("sockets", sources["sockets"]).current(now),
+            inputs.get("processes", sources["processes"]).current(now),
+            enabled=selected,
+        )
+
+    followup = (
+        ("enrichment", {"sockets", "processes"} & planned.keys(), 3.0, enrich)
+        if deep and selected & {"network", "system"}
+        else None
+    )
+    outcomes = _parallel(planned, stop=stop, gate=gate, followup=followup)
+    computed = outcomes.pop("enrichment", None)
+    sources.update(outcomes)
+    if computed is not None:
         for name in ("development", "working_sets"):
             if SOURCE_CATEGORIES[name] in selected:
                 sources[name] = (
