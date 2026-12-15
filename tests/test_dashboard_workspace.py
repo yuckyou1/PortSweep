@@ -271,6 +271,43 @@ def test_worker_start_failure_releases_slot_for_next_refresh(monkeypatch):
     asyncio.run(run())
 
 
+def test_read_limit_and_exclusive_diagnostics_leave_the_authorized_lane_available():
+    release_reads, release_diagnostic = Event(), Event()
+
+    async def run():
+        queue = Jobs(Event(), lambda: None)
+        for index in range(4):
+            name = f"read-{index}"
+            assert queue.submit(
+                name, lambda _: release_reads.wait(4), lambda *_: None, 4, name
+            )
+        assert queue.running.keys() == {"read-0", "read-1", "read-2"}
+        assert queue.submit(
+            "deep",
+            lambda _: release_diagnostic.wait(4),
+            lambda *_: None,
+            4,
+            "diagnostics",
+        )
+        assert queue.submit(
+            "approved", lambda _: None, lambda *_: None, 4, "authorized"
+        )
+        assert "approved" in queue.running
+        assert queue.waiting.keys() == {"read-3", "deep"}
+        release_reads.set()
+        await until(lambda: queue.running.keys() == {"deep"})
+        assert "read-3" in queue.waiting
+        release_diagnostic.set()
+        await until(lambda: not queue.names)
+        queue.close()
+
+    try:
+        asyncio.run(run())
+    finally:
+        release_reads.set()
+        release_diagnostic.set()
+
+
 def test_malformed_observation_is_unavailable_and_refresh_can_recover(
     monkeypatch, demo
 ):
