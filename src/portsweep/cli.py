@@ -582,6 +582,85 @@ def _parser() -> argparse.ArgumentParser:
         help="apply developer-service evidence (implies --network)",
     )
     system.add_argument("--json", action="store_true", help="print redacted JSON")
+    diagnose = commands.add_parser(
+        "diagnose", help="review evidence across local resource sources"
+    )
+    diagnosis_mode = diagnose.add_mutually_exclusive_group()
+    diagnosis_mode.add_argument(
+        "--quick",
+        action="store_const",
+        const="quick",
+        dest="diagnosis_mode",
+        help="collect a bounded overview (default)",
+    )
+    diagnosis_mode.add_argument(
+        "--deep",
+        action="store_const",
+        const="deep",
+        dest="diagnosis_mode",
+        help="also collect native project, Docker detail and storage evidence",
+    )
+    diagnose.add_argument(
+        "--category",
+        choices=("network", "system", "docker", "storage"),
+        action="append",
+        help="collect these categories (repeatable)",
+    )
+    diagnose.add_argument(
+        "--severity",
+        choices=("info", "warning"),
+        help="show findings at or above this severity",
+    )
+    diagnose.add_argument(
+        "--explain",
+        metavar="RULE_ID",
+        help="describe a rule without collecting observations",
+    )
+    diagnose.add_argument(
+        "--expect-port",
+        type=_port,
+        action="append",
+        metavar="PORT[/tcp|udp]",
+        help="check an expected local bind (TCP default, repeat up to 16 times)",
+    )
+    diagnose.add_argument(
+        "--address",
+        type=_check_address,
+        metavar="IP",
+        help="apply one expected bind address to all requested ports",
+    )
+    diagnose.add_argument(
+        "--disk-path",
+        action="append",
+        metavar="PATH",
+        help="measure a verified local directory's filesystem (repeat up to 8 times)",
+    )
+    for name, maximum, help_text in (
+        ("--disk-used-percent", 100, "filesystem utilization threshold (default 90)"),
+        ("--memory-available-percent", 100, "available memory threshold (default 10)"),
+        ("--cpu-used-percent", 100, "single-sample CPU threshold (default 90)"),
+        (
+            "--working-set-mib",
+            999999,
+            "application or project RSS threshold (default 2048)",
+        ),
+        (
+            "--inactive-containers",
+            5000,
+            "inactive container count threshold (default 100)",
+        ),
+        (
+            "--build-cache-gib",
+            999999,
+            "Docker-reported build cache threshold (default 20)",
+        ),
+    ):
+        diagnose.add_argument(
+            name, type=_bounded(1, maximum), metavar="N", help=help_text
+        )
+    diagnose.add_argument(
+        "--json", action="store_true", help="print redacted diagnostic JSON"
+    )
     for command in (
         top,
         scan,
@@ -610,6 +689,7 @@ def _parser() -> argparse.ArgumentParser:
         snap_delete,
         diff,
         system,
+        diagnose,
     ):
         _no_color(command)
     for command in (scan, watch):
@@ -755,6 +835,10 @@ def main(argv: list[str] | None = None) -> int:
         from portsweep import system_cli
 
         return system_cli.run(stdout, console(stderr=True), args, parser)
+    if args.command == "diagnose":
+        from portsweep import diagnose_cli
+
+        return diagnose_cli.run(stdout, console(stderr=True), args, parser)
     if args.command == "top":
         return _top(stdout, console(stderr=True), args)
     if args.command in ("snapshot", "diff"):

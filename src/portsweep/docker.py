@@ -46,6 +46,10 @@ class DockerError(Exception):
     """Docker evidence is unavailable or could not be trusted."""
 
 
+class DockerTimeout(DockerError):
+    """The query exceeded its foreground budget."""
+
+
 @dataclass(frozen=True, slots=True)
 class Mapping:
     address: str
@@ -117,10 +121,12 @@ def _trusted_executable(fs: LocalFilesystem) -> Path:
     raise DockerError("Docker CLI was not found in an approved local installation.")
 
 
-def _run(executable, arguments, env, *, timeout=TIMEOUT, limit=MAX_OUTPUT):
+def _run(executable, arguments, env, *, timeout=TIMEOUT, limit=MAX_OUTPUT, stop=None):
     buffers = bytearray(), bytearray()
     overflow = threading.Event()
     deadline = time.monotonic() + timeout
+    if stop is not None and stop.is_set():
+        raise DockerError("The Docker collection was cancelled.")
     try:
         child = subprocess.Popen(
             [str(executable), *arguments],
@@ -159,10 +165,12 @@ def _run(executable, arguments, env, *, timeout=TIMEOUT, limit=MAX_OUTPUT):
             for reader in threads:
                 reader.start()
             while child.poll() is None:
+                if stop is not None and stop.is_set():
+                    raise DockerError("The Docker collection was cancelled.")
                 if overflow.wait(0.02):
                     raise DockerError("Docker CLI output exceeded the safety limit.")
                 if time.monotonic() >= deadline:
-                    raise DockerError("The local Docker CLI timed out.")
+                    raise DockerTimeout("The local Docker CLI timed out.")
         finally:
             if child.poll() is None:
                 child.kill()
@@ -390,7 +398,7 @@ def _parse(raw):
 
 
 @contextmanager
-def local_query(*, budget=None):
+def local_query(*, budget=None, stop=None):
     """Resolve one verified local target and isolate all queries for this capture."""
     deadline = None if budget is None else time.monotonic() + budget
 
@@ -398,11 +406,16 @@ def local_query(*, budget=None):
         if deadline is not None:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise DockerError("The Docker collection deadline expired.")
+                raise DockerTimeout("The Docker collection deadline expired.")
             timeout = min(timeout, remaining)
-        return _run(executable, arguments, env, limit=limit, timeout=timeout)
+        optional = {"stop": stop} if stop is not None else {}
+        return _run(
+            executable, arguments, env, limit=limit, timeout=timeout, **optional
+        )
 
     try:
+        if stop is not None and stop.is_set():
+            raise DockerError("The Docker collection was cancelled.")
         fs = LocalFilesystem()
         executable = _trusted_executable(fs)
         env = {

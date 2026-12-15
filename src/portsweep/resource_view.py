@@ -42,9 +42,10 @@ def _owners(rows, budget):
     return owner
 
 
-def correlate(rows, budget, *, projects, network, classify):
+def correlate(rows, budget, *, projects, network, classify, attributor=None):
     context = Context()
-    attributor = Attributor() if projects or classify else None
+    if attributor is None and (projects or classify):
+        attributor = Attributor()
     if network:
         owner = _owners(rows, budget)
         capture = inventory.collect(owner_reader=owner)
