@@ -460,6 +460,61 @@ def _parser() -> argparse.ArgumentParser:
     presentation.add_argument(
         "--compact", action="store_true", help="use one line per change"
     )
+    system = commands.add_parser(
+        "system", help="observe local CPU, memory and disk usage"
+    )
+    system.add_argument("--memory", action="store_true", help="show memory and paging")
+    system.add_argument("--cpu", action="store_true", help="sample CPU utilization")
+    system.add_argument(
+        "--disk", action="store_true", help="show local filesystem capacity"
+    )
+    system.add_argument(
+        "--disk-path",
+        action="append",
+        metavar="PATH",
+        help="measure a local directory's filesystem (repeat up to 8 times)",
+    )
+    system.add_argument(
+        "--processes", action="store_true", help="include a bounded process inventory"
+    )
+    system.add_argument(
+        "--group",
+        choices=("process", "application", "tree", "project"),
+        help="group process observations (default: application)",
+    )
+    system.add_argument(
+        "--sort",
+        choices=("memory", "cpu", "name", "count"),
+        help="rank process groups by a selected metric",
+    )
+    system.add_argument(
+        "--limit",
+        type=_bounded(1, 200),
+        metavar="N",
+        help="show at most N ranked groups (default: 20)",
+    )
+    system.add_argument(
+        "--process",
+        type=_process_term,
+        metavar="NAME",
+        help="filter by case-insensitive process name substring",
+    )
+    system.add_argument(
+        "--private-memory",
+        action="store_true",
+        help="attempt private or unique memory for a bounded subset",
+    )
+    system.add_argument(
+        "--network",
+        action="store_true",
+        help="correlate observed TCP listeners and UDP bindings",
+    )
+    system.add_argument(
+        "--classify",
+        action="store_true",
+        help="apply developer-service evidence (implies --network)",
+    )
+    system.add_argument("--json", action="store_true", help="print redacted JSON")
     for command in (
         top,
         scan,
@@ -487,6 +542,7 @@ def _parser() -> argparse.ArgumentParser:
         snap_inspect,
         snap_delete,
         diff,
+        system,
     ):
         _no_color(command)
     for command in (scan, watch):
@@ -628,6 +684,10 @@ def main(argv: list[str] | None = None) -> int:
         return output
 
     stdout = console()
+    if args.command == "system":
+        from portsweep import system_cli
+
+        return system_cli.run(stdout, console(stderr=True), args, parser)
     if args.command == "top":
         return _top(stdout, console(stderr=True), args)
     if args.command in ("snapshot", "diff"):
