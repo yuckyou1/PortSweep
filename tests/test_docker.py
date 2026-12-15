@@ -159,6 +159,19 @@ def test_context_priority_and_pinning(tmp_path, monkeypatch):
     assert len(events) == 3 and "inspect" in events[-1][0]
 
 
+def test_local_query_rejects_unapproved_route_before_launch(monkeypatch):
+    monkeypatch.setattr(docker, "_trusted_executable", lambda _: Path("docker"))
+    monkeypatch.setattr(
+        docker, "_effective_endpoint", lambda *_, **__: "verified-local"
+    )
+    monkeypatch.setattr(
+        docker, "_run", lambda *_, **__: pytest.fail("unexpected subprocess")
+    )
+    with docker.local_query() as query:
+        with pytest.raises(docker.DockerError, match="read-only inventory routes"):
+            query(["container", "version"])
+
+
 @pytest.mark.skipif(
     not sys.platform.startswith("linux"), reason="Linux Unix socket endpoint"
 )

@@ -3,11 +3,13 @@
 import os
 import socket
 import stat
-from contextlib import closing, contextmanager
+import sys
+from contextlib import ExitStack, closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
 from portsweep.inventory import Endpoint, mapped_dotted_alias
+from portsweep.local_fs import LocalFilesystem
 from portsweep.monitor import Finish, Sample
 from portsweep.paths import ordinary_windows_path
 
@@ -174,6 +176,28 @@ def file_identity(path: Path) -> tuple[int, int] | None:
 
 
 @contextmanager
+def local_state_path(path):
+    """Verify and hold the closest existing local state-directory chain."""
+    with ExitStack() as stack:
+        try:
+            filesystem = LocalFilesystem()
+            filesystem.verify(path)
+            for directory in path.parents:
+                try:
+                    stack.enter_context(filesystem.directory(directory))
+                except FileNotFoundError:
+                    continue
+                break
+            else:
+                raise OSError("No existing local ancestor")
+        except OSError as exc:
+            raise StorageError(
+                "PortSweep state requires a verified local directory. Check the path and filesystem."
+            ) from exc
+        yield
+
+
+@contextmanager
 def open_history(
     path: Path,
     *,
@@ -185,7 +209,13 @@ def open_history(
     """Open read-only by default. Recording and snapshot saving may create it."""
     if sqlite3 is None:
         raise StorageError("This Python installation has no SQLite support.")
-    with safe_errors():
+    path = path.absolute()
+    guard = (
+        local_state_path(path)
+        if sys.platform == "win32" or sys.platform.startswith("linux")
+        else nullcontext()
+    )
+    with safe_errors(), guard:
         identity = file_identity(path)
         if expected_identity is not None and identity != expected_identity:
             raise StorageError(

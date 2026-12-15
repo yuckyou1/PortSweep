@@ -96,7 +96,7 @@ def test_snapshot_commands_fail_before_io_when_local_path_cannot_be_verified(
 
     path = tmp_path / "never-created" / "history.sqlite3"
     monkeypatch.setattr(snapshot_cli, "_state_path", lambda: path)
-    monkeypatch.setattr(snapshot_store.LocalFilesystem, "verify", reject)
+    monkeypatch.setattr(storage.LocalFilesystem, "verify", reject)
     monkeypatch.setattr(snapshots, "capture", lambda _: pytest.fail("collected"))
     assert cli.main(["snapshot", "save", "refused"]) == 1
     assert "verified local state directory" in capsys.readouterr().err

@@ -8,7 +8,6 @@ from dataclasses import astuple, fields, replace
 
 from portsweep import storage
 from portsweep.inventory import OwnerStatus, Scope, classify_address
-from portsweep.local_fs import LocalFilesystem
 from portsweep.output import literal
 from portsweep.snapshots import (
     FULL_SCOPE,
@@ -40,17 +39,8 @@ def local_path(path):
     """Verify and hold the existing local state-directory chain during access."""
     with ExitStack() as stack:
         try:
-            filesystem = LocalFilesystem()
-            filesystem.verify(path)
-            for directory in path.parents:
-                try:
-                    stack.enter_context(filesystem.directory(directory))
-                except FileNotFoundError:
-                    continue
-                break
-            else:
-                raise OSError("No existing local ancestor")
-        except OSError as exc:
+            stack.enter_context(storage.local_state_path(path))
+        except storage.StorageError as exc:
             raise storage.StorageError(
                 "Named snapshots need a verified local state directory on Windows or Linux. Check the path and filesystem."
             ) from exc

@@ -1,6 +1,7 @@
 import os
 import socket
 import sqlite3
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import replace
@@ -30,6 +31,24 @@ def test_reads_do_not_create_storage(tmp_path):
     with storage.open_history(path) as db:
         assert db is None
     assert not path.parent.exists()
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="verified local directory backend")
+def test_history_rejects_nested_directory_alias_before_creating_database(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "state").mkdir(mode=0o700)
+    alias = tmp_path / "alias"
+    try:
+        alias.symlink_to(real, target_is_directory=True)
+    except OSError:
+        pytest.skip("environment does not permit directory symlinks")
+    with pytest.raises(storage.StorageError, match="verified local directory"):
+        with storage.open_history(
+            alias / "state" / "history.sqlite3", write=True, create=True
+        ):
+            pytest.fail("a linked ancestor was accepted")
+    assert not (real / "state" / "history.sqlite3").exists()
 
 
 def test_recording_migrates_version_one(tmp_path):

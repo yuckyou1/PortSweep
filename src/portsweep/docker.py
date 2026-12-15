@@ -25,6 +25,12 @@ MAX_METADATA = 1024
 CONTEXT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 PIPE_PREFIX = "npipe:////./pipe/"
 PIPES = {"docker_engine", "dockerdesktoplinuxengine", "dockerdesktopwindowsengine"}
+READ_ONLY_ROUTES = {
+    ("container", "ls"),
+    ("container", "inspect"),
+    ("container", "stats"),
+    ("system", "df"),
+}
 FIELDS = {
     "id": ".ID",
     "name": ".Names",
@@ -439,6 +445,10 @@ def local_query(*, budget=None, stop=None):
             # Pin the approved transport explicitly and isolate context, TLS, plugin and
             # credential configuration from the daemon-facing subprocess.
             def query(arguments, **limits):
+                if tuple(arguments[:2]) not in READ_ONLY_ROUTES:
+                    raise DockerError(
+                        "Docker query is outside the read-only inventory routes."
+                    )
                 return run(
                     executable,
                     ["--config", config, "--host", endpoint, *arguments],
