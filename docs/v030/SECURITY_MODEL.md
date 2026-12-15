@@ -25,6 +25,8 @@ Phase C pins the accepted local Docker transport for each capture. Listed identi
 
 The optional Windows VHDX check pins directories along the documented default path, refuses linked objects and reads metadata without reading guest filesystem data. Host capacity and file allocation retain separate scopes, and an observed file gives no active-disk proof. [Phase C guardrails and tests](PHASE_C.md)
 
+Phase D gives diagnostics no process-management entry point. Rules receive typed observations and produce static inspection actions. They cannot run their suggestions. A reported expected-port conflict uses the passive preflight contract. Unresolved owners, changed identities, expired observations and failed collectors stay visible and cannot confer authorization. Docker queries reuse the pinned local transport and accept cooperative cancellation. Diagnostic JSON uses an explicit evidence projection with no raw resource identifiers or source paths. [Phase D guardrails and tests](PHASE_D.md)
+
 ## Review gates
 
 Review field allowlists, platform refusals, path and identity races, redaction and failure paths before enabling each new source. Test with bounded adversarial fixtures and disposable owned processes. Inspect the released wheel and source files for private data, verify reproducible digests, and retain the separate GitHub environment and PyPI approval controls. [Docker Engine API reference](https://docs.docker.com/reference/api/engine/) · [Release checklist](../release.md)

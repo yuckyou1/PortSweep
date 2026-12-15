@@ -44,3 +44,5 @@ The existing `tools/benchmark_dashboard.py` produced the dashboard scale data. T
 ## Implementation comparisons
 
 [Phase B](PHASE_B.md) records the host resource costs and repeated scan comparisons. [Phase C](PHASE_C.md) records paired measurements against the exact Phase B source, separate live Docker timings, synthetic inventory scale, JSON encoding cost, and disposable child timeout and cancellation. Storage and statistics remain on-demand paths with independent caps. Their timing includes Docker's daemon work and should be compared on a similar fleet.
+
+[Phase D](PHASE_D.md) records quick and deep diagnostic timing, category-specific collection, paired scan/system/Docker measurements against Phase C, rule and encoding costs, traced memory and cancellation.

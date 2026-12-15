@@ -14,6 +14,7 @@ Use `portsweep COMMAND --help` for arguments and defaults. All long options requ
 | `docker [--port HOSTPORT] [--project NAME] [--compact] [--json]` | List reported published mappings from approved local Docker. |
 | `docker audit\|storage\|stats\|duplicates` | Read-only Docker resource evidence on the v0.3.0 development branch. [Docker resource options and schemas](v030/PHASE_C.md) |
 | `doctor` | Socket collection, metadata capabilities, and local history location. |
+| `diagnose [--quick or --deep] [--category CATEGORY] [--json]` | Evidence-based, read-only resource findings on the v0.3.0 development branch. [Rules, thresholds and coverage](v030/PHASE_D.md) |
 | `watch [--interval SECONDS] [--duration SECONDS] [--port PORT] [--tcp or --udp] [--non-loopback] [--record]` | Foreground samples. Two seconds by default. Only `--record` stores observations. |
 | `top [--refresh SECONDS] [--no-color]` | Open the optional keyboard dashboard. Refreshes every four seconds by default. Accepts whole seconds from 2 through 120. |
 | `history [--port PORT] [--days DAYS]` | Recorded evidence. Seven-day default. |

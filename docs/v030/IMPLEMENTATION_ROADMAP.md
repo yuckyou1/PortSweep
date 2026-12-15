@@ -1,4 +1,4 @@
-# Implementation roadmap and Phase D checkpoint
+# Implementation roadmap and Phase E checkpoint
 
 Local `develop/v0.3.0` started from the published `v0.2.0` source. Phase A integrated the four maintenance commits by merging `main` in `65ecd55efb2ed5cf9a652cf2397af2e9fb974663` and set `0.3.0.dev0` in baseline commit `5a8c6ba5defe46e358465e291664a45bcc65e230`. [Maintenance CI](https://github.com/yuckyou1/PortSweep/actions/runs/48261944737)
 
@@ -27,4 +27,6 @@ Phase 0 is accepted. Phase A adds bounded developer evidence and project attribu
 
 Phase B adds the independently routed `system` command. [Phase B implementation and validation](PHASE_B.md)
 
-Phase C adds bounded, read-only Docker lifecycle, storage, statistics and preview evidence. Phase D is the next owner approval checkpoint. Diagnostics should consume explicit source scopes and unavailable states and keep remediation manual. Dashboard integration remains a later phase. [Phase C implementation and validation](PHASE_C.md)
+Phase C adds bounded, read-only Docker lifecycle, storage, statistics and preview evidence. [Phase C implementation and validation](PHASE_C.md)
+
+Phase D adds unified diagnostic findings with source coverage, confidence, and manual investigative actions. Phase E is the next owner approval checkpoint. Dashboard work should reuse the diagnostic model and keep slow sources out of synchronous refresh. [Phase D implementation and validation](PHASE_D.md)

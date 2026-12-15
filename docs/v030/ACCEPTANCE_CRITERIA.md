@@ -12,6 +12,8 @@ The [Phase B validation record](PHASE_B.md) tracks the host resource gate, secur
 
 The [Phase C validation record](PHASE_C.md) tracks the Docker resource gate, including bounded historical-scale fixtures, read-only live Docker Desktop evidence and releases' legacy mapping compatibility. Live native Linux daemon claims require separate evidence.
 
+The [Phase D validation record](PHASE_D.md) tracks the diagnostic gate, including deterministic findings, partial-result handling, read-only actions, and regression measurements against the exact Phase C source. Dashboard scheduling remains a Phase E gate.
+
 ## Functional and compatibility acceptance
 
 | Area | Gate before release |

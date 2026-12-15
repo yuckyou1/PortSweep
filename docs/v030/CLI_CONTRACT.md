@@ -1,6 +1,6 @@
 # v0.3.0 CLI contract
 
-The host and Docker resource commands below describe `0.3.0.dev0`. Diagnostics remain a later proposal. Phase A adds evidence-based selection to `scan --dev`. Existing command syntax, inventory shape, other filters, summaries, exit status and defaults stay compatible. Existing version 1 schemas for `check`, `projects`, `docker`, `snapshot`, `diff`, and `report` retain keys, types, redaction and meanings. [CLI reference](../cli.md) · [Report schema](../report-schema.md)
+The host, Docker resource and diagnostic commands below describe `0.3.0.dev0`. Phase A adds evidence-based selection to `scan --dev`. Existing command syntax, inventory shape, other filters, summaries, exit status and defaults stay compatible. Existing version 1 schemas for `check`, `projects`, `docker`, `snapshot`, `diff`, and `report` retain keys, types, redaction and meanings. [CLI reference](../cli.md) · [Report schema](../report-schema.md)
 
 ## Host and process observations
 
@@ -38,10 +38,14 @@ The lifecycle summary covers all retained rows before display limits. Detail fie
 
 ```text
 portsweep diagnose
-portsweep diagnose --disk-used-percent 90 --disk-path PATH --json
+portsweep diagnose --quick --expect-port PORT[/tcp|udp] --address IP --json
+portsweep diagnose --deep --category storage --disk-used-percent 90 --disk-path PATH --json
+portsweep diagnose --explain network.bind-conflict
 ```
 
-Report safe checks by default and support explicit scopes once defined. Draft stable rule IDs include `dev.duplicate-listener`, `docker.restart-loop`, `resource.high-usage`, `storage.disk-threshold`, `project.ambiguous-root`, `network.bind-conflict`, and `network.owner-unresolved`. A rule ID identifies the rule independently of display order. Each finding includes `severity`, `confidence`, supporting observation references, limitations and a suggested manual next action. Tag recommendation types as inspection or documentation. A single high CPU sample, ordinary restart, or volume with zero references is insufficient for stronger claims. Thresholds are policy and must be printed in JSON alongside the relevant observation.
+Quick is the default and runs one bounded pass across the selected network, system, Docker and storage categories. Deep adds project, process, Docker lifecycle detail and daemon storage evidence using separate budgets. `--category` is repeatable. `--severity info|warning` filters output without changing exit status. Use `--explain RULE_ID` for a static rule description without collecting data.
+
+`--expect-port` accepts explicit local requests, up to 16, with TCP as the default protocol. One optional numeric `--address` applies to the requested ports. The passive conflict preflight decides overlap. Disk paths select up to eight verified local directories. Threshold overrides apply to the corresponding selected category and mode. `--json` emits `portsweep.diagnose` v1 with per-source coverage, stable rule IDs, capture-local resource IDs and read-only investigative actions. [Phase D rule catalog, thresholds and JSON](PHASE_D.md)
 
 ## Machine-readable output and exits
 
@@ -49,4 +53,4 @@ New commands use separate schemas identified by `schema` and `schema_version: 1`
 
 Use opaque per-capture references only when needed to join records. Default JSON excludes usernames, absolute paths, executable paths, raw local addresses, PIDs, container IDs and names, project names, image references, volume names and mount sources. Loopback/wildcard scope, ports, counts, role and metric values can remain. Terminal displays sanitize trusted and untrusted strings alike. A future explicit identifier opt-in requires separate review.
 
-Proposed new exits are `0` for a usable result, including partial observations with explicit coverage and informational findings, `1` for operational failure or no usable requested capability, `2` for invalid arguments, and `130` for interruption. Severity does not affect the exit code. Legacy commands retain their own existing exit contracts, including preflight and snapshot-diff distinctions.
+Diagnostic exits are `0` for a usable result, including partial observations and informational findings, `1` for no usable requested source, `2` for invalid arguments, and `130` for interruption. Severity does not affect the exit code. Legacy commands retain their own existing exit contracts, including preflight and snapshot-diff distinctions.

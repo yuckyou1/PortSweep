@@ -45,3 +45,9 @@ The JSON projection exports capture-local references and selected metrics. It le
 `docker_resources` parses field-projected listing and inspection records. It checks full IDs, retains lifecycle evidence within one capture, and groups names only when explicit Compose labels supply a relationship. The duplicate pass buckets by project, service, reported image and target binding shape. It compares published port sets within each bucket without an all-pairs scan. `docker_metrics` handles rounded storage summaries and finite runtime samples in a separate path. Stats validates the container instance on both sides of the sample.
 
 `docker_desktop` is an optional Windows-only metadata source for the documented default WSL path. Its allocation, logical file length and host filesystem values stay separate from daemon-reported logical storage. Each resource projection documents its accounting scope and uncertainty through a redacted schema. [Phase C validation](PHASE_C.md)
+
+## Implemented diagnostic pipeline
+
+`diagnose_collect` reuses typed socket, system and Docker observations. A bounded worker per requested source separates deadlines and failure states. Deep native enrichment reuses the collected inventory and a shared project attribution cache. Docker lifecycle and daemon storage retain independent observations, and the optional disk probe keeps host file accounting separate. The capture tracks timestamps and discards unusable or stale evidence from metric assessment.
+
+`diagnose_rules` evaluates the capture without performing I/O. Stable rule IDs and capture-local references define finding deduplication and ordering. Each finding carries its source coverage and a fixed read-only investigative action. `diagnose_cli` filters and serializes that result. The existing scan, system, Docker and dashboard routes stay outside this pipeline. [Phase D validation and contracts](PHASE_D.md)
