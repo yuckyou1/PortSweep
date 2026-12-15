@@ -73,7 +73,7 @@ def _windows_fixed_drive(anchor):
 
 
 @contextmanager
-def _windows_handle(path, *, directory):
+def _windows_handle(path, *, directory, metadata_only=False):
     from ctypes import wintypes as win
 
     class TagInfo(ctypes.Structure):
@@ -99,8 +99,8 @@ def _windows_handle(path, *, directory):
     kernel.GetFileInformationByHandleEx.restype = win.BOOL
     kernel.CloseHandle.argtypes = [win.HANDLE]
     kernel.CloseHandle.restype = win.BOOL
-    # Open the object itself, without sharing writes or permitting replacement.
-    access = 0x80 if directory else 0x80000000
+    # Open the object itself without sharing deletion or replacement.
+    access = 0x80 if directory or metadata_only else 0x80000000
     flags = 0x02200000 if directory else 0x00200000
     handle = kernel.CreateFileW(str(path), access, 1, None, 3, flags, None)
     if handle in (None, ctypes.c_void_p(-1).value):

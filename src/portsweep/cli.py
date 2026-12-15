@@ -323,7 +323,7 @@ def _parser() -> argparse.ArgumentParser:
         help="show inferred roots in terminal output",
     )
     docker = commands.add_parser(
-        "docker", help="show read-only published mappings from local Docker"
+        "docker", help="observe local Docker mappings and resources"
     )
     docker.add_argument(
         "--compact", action="store_true", help="show a denser container list"
@@ -332,10 +332,77 @@ def _parser() -> argparse.ArgumentParser:
         "--port", type=_watch_port, help="filter by published host port"
     )
     docker.add_argument(
-        "--project", type=_process_term, help="filter by exact Compose project name"
+        "--project",
+        dest="mapping_project",
+        type=_process_term,
+        metavar="PROJECT",
+        help="filter mappings by exact Compose project name",
     )
     docker.add_argument(
-        "--json", action="store_true", help="write redacted versioned JSON"
+        "--json",
+        dest="mapping_json",
+        action="store_true",
+        help="write redacted versioned mapping JSON",
+    )
+    actions = docker.add_subparsers(dest="docker_action")
+    audit = actions.add_parser("audit", help="summarize active and inactive containers")
+    storage_view = actions.add_parser(
+        "storage", help="show Docker-reported storage categories"
+    )
+    stats = actions.add_parser(
+        "stats", help="sample a bounded set of running containers"
+    )
+    duplicates = actions.add_parser(
+        "duplicates", help="compare potential redundant previews"
+    )
+    for resource in (audit, storage_view, stats, duplicates):
+        resource.add_argument(
+            "--json", action="store_true", help="write redacted resource JSON"
+        )
+        _no_color(resource)
+    for resource in (audit, stats, duplicates):
+        resource.add_argument(
+            "--project", type=_process_term, help="filter by exact Compose project name"
+        )
+    for resource, maximum, default in (
+        (audit, 100, 20),
+        (stats, 16, 8),
+        (duplicates, 100, 20),
+    ):
+        resource.add_argument(
+            "--limit",
+            type=_bounded(1, maximum),
+            default=default,
+            metavar="N",
+            help=f"limit shown observations, up to {maximum} (default {default})",
+        )
+    for resource in (audit, duplicates):
+        resource.add_argument(
+            "--status",
+            choices=(
+                "running",
+                "restarting",
+                "exited",
+                "created",
+                "paused",
+                "dead",
+                "unknown",
+            ),
+            help="filter by observed lifecycle state",
+        )
+    audit.add_argument(
+        "--sort", choices=("project", "name", "created", "status"), default="project"
+    )
+    stats.add_argument(
+        "--sort",
+        choices=("name", "cpu", "memory"),
+        default="name",
+        help="sort the sampled set",
+    )
+    storage_view.add_argument(
+        "--virtual-disk",
+        action="store_true",
+        help="check metadata at the default Docker Desktop WSL disk path",
     )
     doctor = commands.add_parser(
         "doctor", help="check platform capabilities and limitations"
@@ -699,8 +766,23 @@ def main(argv: list[str] | None = None) -> int:
 
         return project_cli.run(stdout, console(stderr=True), args)
     if args.command == "docker":
+        if args.docker_action:
+            if (
+                args.compact
+                or args.port is not None
+                or args.mapping_project is not None
+                or args.mapping_json
+            ):
+                parser.error(
+                    "put Docker resource options after the subcommand and use --port or --compact with mappings"
+                )
+            from portsweep import docker_resource_cli
+
+            return docker_resource_cli.run(stdout, console(stderr=True), args)
         from portsweep import docker_cli
 
+        args.project = args.mapping_project
+        args.json = args.mapping_json
         return docker_cli.run(stdout, args)
     if args.command == "check" or (args.command == "free" and args.suggest):
         from portsweep import conflict_cli

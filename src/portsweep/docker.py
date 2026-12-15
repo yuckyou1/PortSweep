@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -119,6 +120,7 @@ def _trusted_executable(fs: LocalFilesystem) -> Path:
 def _run(executable, arguments, env, *, timeout=TIMEOUT, limit=MAX_OUTPUT):
     buffers = bytearray(), bytearray()
     overflow = threading.Event()
+    deadline = time.monotonic() + timeout
     try:
         child = subprocess.Popen(
             [str(executable), *arguments],
@@ -143,19 +145,19 @@ def _run(executable, arguments, env, *, timeout=TIMEOUT, limit=MAX_OUTPUT):
             overflow.set()
 
     with child:
-        threads = [
-            threading.Thread(target=drain, args=(pipe, buffer, cap), daemon=True)
-            for pipe, buffer, cap in zip(
-                (child.stdout, child.stderr),
-                buffers,
-                (limit, min(limit, 65536)),
-                strict=True,
-            )
-        ]
-        for reader in threads:
-            reader.start()
-        deadline = time.monotonic() + timeout
+        threads = []
         try:
+            threads = [
+                threading.Thread(target=drain, args=(pipe, buffer, cap), daemon=True)
+                for pipe, buffer, cap in zip(
+                    (child.stdout, child.stderr),
+                    buffers,
+                    (limit, min(limit, 65536)),
+                    strict=True,
+                )
+            ]
+            for reader in threads:
+                reader.start()
             while child.poll() is None:
                 if overflow.wait(0.02):
                     raise DockerError("Docker CLI output exceeded the safety limit.")
@@ -166,7 +168,8 @@ def _run(executable, arguments, env, *, timeout=TIMEOUT, limit=MAX_OUTPUT):
                 child.kill()
             child.wait()
             for reader in threads:
-                reader.join(max(0, deadline - time.monotonic()))
+                if reader.ident is not None:
+                    reader.join(max(0, deadline - time.monotonic()))
         if any(reader.is_alive() for reader in threads):
             raise DockerError("Docker CLI output did not close before the deadline.")
         if overflow.is_set():
@@ -232,7 +235,8 @@ def _check_file(fs, path, *, missing=False):
         )
 
 
-def _effective_endpoint(executable, fs, env, overrides, home):
+def _effective_endpoint(executable, fs, env, overrides, home, *, run=None):
+    run = _run if run is None else run
     host = overrides.get("DOCKER_HOST")
     context = overrides.get("DOCKER_CONTEXT")
     if host and context == "default":
@@ -248,7 +252,7 @@ def _effective_endpoint(executable, fs, env, overrides, home):
         fs.verify(config)
         _check_file(fs, config / "config.json", missing=True)
         if not context:
-            context = _run(
+            context = run(
                 executable,
                 ["--config", str(config), "context", "show"],
                 env,
@@ -261,7 +265,7 @@ def _effective_endpoint(executable, fs, env, overrides, home):
 
             key = hashlib.sha256(context.encode("utf-8")).hexdigest()
             _check_file(fs, config / "contexts" / "meta" / key / "meta.json")
-        candidate = _run(
+        candidate = run(
             executable,
             [
                 "--config",
@@ -385,7 +389,19 @@ def _parse(raw):
     )
 
 
-def list_containers() -> tuple[Container, ...]:
+@contextmanager
+def local_query(*, budget=None):
+    """Resolve one verified local target and isolate all queries for this capture."""
+    deadline = None if budget is None else time.monotonic() + budget
+
+    def run(executable, arguments, env, *, limit=MAX_OUTPUT, timeout=TIMEOUT):
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise DockerError("The Docker collection deadline expired.")
+            timeout = min(timeout, remaining)
+        return _run(executable, arguments, env, limit=limit, timeout=timeout)
+
     try:
         fs = LocalFilesystem()
         executable = _trusted_executable(fs)
@@ -395,7 +411,7 @@ def list_containers() -> tuple[Container, ...]:
             if key in os.environ
         }
         home = Path.home()
-        endpoint = _effective_endpoint(executable, fs, env, os.environ, home)
+        endpoint = _effective_endpoint(executable, fs, env, os.environ, home, run=run)
         temp_root = (
             Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local") / "Temp"
             if sys.platform == "win32"
@@ -409,21 +425,19 @@ def list_containers() -> tuple[Container, ...]:
         ):
             # Pin the approved transport explicitly and isolate context, TLS, plugin and
             # credential configuration from the daemon-facing subprocess.
-            return _parse(
-                _run(
+            def query(arguments, **limits):
+                return run(
                     executable,
-                    [
-                        "--config",
-                        config,
-                        "--host",
-                        endpoint,
-                        "container",
-                        "ls",
-                        "--format",
-                        LIST_FORMAT,
-                    ],
+                    ["--config", config, "--host", endpoint, *arguments],
                     env,
+                    **limits,
                 )
-            )
+
+            yield query
     except (OSError, RuntimeError) as exc:
         raise DockerError("Docker local filesystem checks failed.") from exc
+
+
+def list_containers() -> tuple[Container, ...]:
+    with local_query() as query:
+        return _parse(query(["container", "ls", "--format", LIST_FORMAT]))
