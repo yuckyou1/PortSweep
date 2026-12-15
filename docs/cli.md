@@ -10,6 +10,7 @@ Use `portsweep COMMAND --help` for arguments and defaults. All long options requ
 | `free PORT --suggest [--tcp or --udp] [--address IP] [--range START-END] [--count N] [--docker]` | Bounded, unreserved candidates based on one passive snapshot. |
 | `inspect PORT[/tcp or /udp] [--project [--show-paths]] [--docker]` | Visible socket owners and opt-in project or Docker context. |
 | `projects [--path PATH] [--process NAME] [--port PORT] [--compact] [--sort name or memory] [--json] [--show-paths]` | Group listeners by inferred project. |
+| `system [--memory] [--cpu] [--disk] [--processes] [--json]` | Observe local host resources and opt into process metrics on the v0.3.0 development branch. [System options and metric definitions](v030/PHASE_B.md) |
 | `docker [--port HOSTPORT] [--project NAME] [--compact] [--json]` | List reported published mappings from approved local Docker. |
 | `doctor` | Socket collection, metadata capabilities, and local history location. |
 | `watch [--interval SECONDS] [--duration SECONDS] [--port PORT] [--tcp or --udp] [--non-loopback] [--record]` | Foreground samples. Two seconds by default. Only `--record` stores observations. |

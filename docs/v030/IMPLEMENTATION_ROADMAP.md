@@ -25,4 +25,4 @@ Local `develop/v0.3.0` started from the published `v0.2.0` source. Phase A integ
 
 Phase 0 is accepted. Phase A adds bounded developer evidence and project attribution to the existing CLI routes. [Implementation and validation](PHASE_A.md)
 
-Phase A passed the Windows and non-root Linux regression suites. Phase B is the next approval checkpoint, with a GO recommendation for a separately routed host resource collector. Host-wide resource monitoring, Docker resource commands, diagnostics and dashboard redesign remain later phases.
+Phase B adds the independently routed `system` command. Phase C is the next owner approval checkpoint. Docker resource commands, diagnostics and dashboard integration remain later phases. [Phase B implementation and validation](PHASE_B.md)

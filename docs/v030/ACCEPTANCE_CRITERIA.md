@@ -8,6 +8,8 @@
 
 Phase A approval and baseline integration are complete. The [Phase A validation record](PHASE_A.md) tracks the developer-evidence acceptance cases, compatibility checks, measured costs and platform limits. Later acceptance rows remain release gates.
 
+The [Phase B validation record](PHASE_B.md) tracks the host resource gate, security tests, paired scan measurements and local packaging. Native macOS capacity and native Linux management support require separate evidence.
+
 ## Functional and compatibility acceptance
 
 | Area | Gate before release |

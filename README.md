@@ -78,6 +78,8 @@ Project hints come from working-directory markers. Docker mappings come from a v
 
 On the v0.3.0 development branch, `scan --dev` can recognize project-backed development listeners on unconventional ports. Use `inspect PORT --project` to see the evidence and its limits. [Phase A developer detection](docs/v030/PHASE_A.md)
 
+The development branch also adds `portsweep system` for local CPU, memory and disk capacity. Use `portsweep system --memory --processes --limit 10` to rank application families by observed resident memory. [Phase B resource intelligence](docs/v030/PHASE_B.md)
+
 ### Compare before and after
 
 ```console

@@ -1,6 +1,6 @@
-# Proposed v0.3.0 CLI contract
+# v0.3.0 CLI contract
 
-These are Phase 0 proposals. Existing commands and examples remain authoritative until a phase is approved, implemented and verified. `scan`, `check`, `free`, `inspect`, `projects`, legacy `docker`, `top`, `doctor`, `watch`, `history`, `storage`, `snapshot`, `diff`, `idle`, `report`, `kill`, and `cleanup` retain their existing syntax and behavior. The intended `scan --dev` change is the evidence-based selection of matches. Inventory shape, filter combinations, summaries, exit status and defaults stay compatible. Existing version 1 schemas for `check`, `projects`, `docker`, `snapshot`, `diff`, and `report` retain keys, types, redaction and meanings. [Current CLI](../cli.md) · [Current report schema](../report-schema.md)
+The host resource commands below describe `0.3.0.dev0`. Docker resource views and diagnostics are proposals for later phases. Phase A adds evidence-based selection to `scan --dev`. Existing command syntax, inventory shape, other filters, summaries, exit status and defaults stay compatible. Existing version 1 schemas for `check`, `projects`, `docker`, `snapshot`, `diff`, and `report` retain keys, types, redaction and meanings. [CLI reference](../cli.md) · [Report schema](../report-schema.md)
 
 ## Host and process observations
 
@@ -12,9 +12,13 @@ portsweep system --processes --group tree --limit 25 --json
 portsweep system --processes --group project --json
 ```
 
-Without section flags, show available memory, sampled CPU and capacity for the current verified local volume. With any of `--memory`, `--cpu` and `--disk`, show the selected sections. `--processes` adds the bounded process view, including processes without observed listeners. `--group application|tree|project` requires it. Application grouping uses a normalized runtime and verified executable identity, tree grouping uses verified temporal parent edges, and project grouping keeps ambiguous or unverified observations separate. Sort with deterministic tie breaks. Report observed, filtered, emitted, omitted and unreadable counts. A display limit never changes the meaning of totals.
+Without section flags, show available memory, sampled CPU and capacity for the current verified local volume. With any of `--memory`, `--cpu` and `--disk`, show the selected sections. `--processes` adds a bounded process view when memory or CPU is selected, including processes without observed listeners. `--group application|process|tree|project` requires it. Application grouping uses the observed executable path, tree grouping uses verified temporal parent edges, and project grouping keeps unresolved observations separate from attributed projects.
 
-`--disk-path` takes explicit, repeatable local paths with a bounded count. Resolve paths through an approved platform adapter and query each verified filesystem once. Memory and filesystem quantities use bytes. CPU percentages carry sampling duration and denominator. Report null with a machine-readable reason when private/shared memory, per-process CPU, path validation or another metric is unavailable. System available memory and summed process working set have distinct meanings. [psutil metric definitions](https://psutil.readthedocs.io/stable/)
+`--disk-path` takes explicit, repeatable local paths with a bounded count. The platform adapter verifies each path and queries each admitted filesystem once. Memory and filesystem quantities use bytes. CPU percentages carry sampling duration and denominator. Unavailable metrics use null alongside section limitations and coverage counts. Disk failures and per-process CPU have their own reason or status fields. System available memory and summed process working set have distinct meanings. [psutil metric definitions](https://psutil.readthedocs.io/stable/)
+
+`--limit` (1–200, default 20 groups), `--process NAME` (case-insensitive substring), `--sort memory|cpu|name|count`, and `--group` all require `--processes`. Default grouping is `application`. Default sorting is by selected memory or CPU, highest first. Unknown measurements sort last. `--network` adds passive socket association, and `--classify` implies it for Phase A role evidence. `--private-memory` requests bounded private and unique memory probes and requires the memory section and process view. A display limit does not change totals. Disk paths select up to eight local directories, with the current directory as the default. macOS disk inspection reports unsupported until a verified local-path adapter is available.
+
+`--json` emits schema `portsweep.system` version 1 with capture-local references and no identifier opt-in. Exit status is `0` for usable observations including partial results, `1` when every requested section is unavailable or unsupported, `2` for invalid arguments, and `130` on interruption. Inspect per-source status before interpreting totals. [Metric semantics and schema](PHASE_B.md)
 
 ## Docker views
 

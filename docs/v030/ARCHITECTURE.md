@@ -29,3 +29,11 @@ GitHub lists a completed, non-draft, non-prerelease v0.2.0 release. PyPI lists b
 System metrics use existing psutil and the Python standard library. RSS/working set, private bytes, USS, PSS and shared values are separate fields with provider definitions. An RSS total may include shared pages. Docker daemon and container memory stay in separate domains. Disk checks sample allowlisted local mount capacity. Optional Docker Desktop disk evidence is fixed-path metadata within documented local roots and retains logical length and allocated size as separate measures.
 
 Keep psutil and Rich as the core dependencies and Textual as the optional `tui` extra. New thresholds and budgets begin as explicit CLI arguments or internal policy. A dependency or persistent schema change needs its own compatibility review and evidence. [psutil API](https://psutil.readthedocs.io/stable/) · [Docker Engine API](https://docs.docker.com/reference/api/engine/) · [Existing architecture](../architecture.md)
+
+## Implemented host resource collection
+
+`system_cli` imports only on the `system` route. `resources` collects memory, CPU and admitted local filesystems independently. Its opt-in PID pass checks creation time before and after metadata, then verifies the same identity on both sides of the next CPU read. The bounded worker stops starting work after cancellation. An in-flight OS call can outlast the caller's deadline and any result from that worker is discarded.
+
+`resource_view` groups a single capture, caches project and classification evidence for that invocation, and optionally joins a passive socket table by PID and creation time. Parent edges point only to strictly older verified instances from the same capture. RSS, private bytes and USS stay separate, with a measured row count for each total. Results carry one collection timestamp and explicit source status. Each invocation starts fresh, with no use of prior observations after a failed read.
+
+The JSON projection exports capture-local references and selected metrics. It leaves process and project labels to local terminal rendering and creates no resource history. `scan`, dashboard refresh and the management engine remain independent of this collector.
