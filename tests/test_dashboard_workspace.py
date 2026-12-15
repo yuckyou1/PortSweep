@@ -91,6 +91,9 @@ def test_eight_views_resize_keyboard_and_optional_collectors(demo):
                 assert all(
                     button.region.right <= width for button in app.query("#nav Button")
                 )
+                nav = app.query_one(f"#view-{OVERVIEW}")
+                assert nav.label.plain == ("0 Overview" if width >= 106 else "0 Home")
+                assert nav.content_size.width >= len(nav.label.plain)
                 assert app.active == OVERVIEW
             await pilot.press("1", "g")
             assert app.active == NETWORK and app.network_bindings

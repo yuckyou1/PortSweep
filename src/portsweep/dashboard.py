@@ -71,7 +71,7 @@ Screen { background: $background; color: $text; }
 #summary { text-style: bold; }
 #notice { color: $warning; }
 #nav { height: 1; padding: 0 1; background: $surface; }
-#nav Button { min-width: 0; width: auto; padding: 0 1; height: 1; border: none; background: $surface; }
+#nav Button { min-width: 0; width: auto; padding: 0; height: 1; border: none; background: $surface; }
 #nav Button.active { background: $surface; color: $primary; text-style: bold underline; }
 #nav Button:focus { text-style: reverse bold; }
 #search { height: 1; margin: 0 1; padding: 0 1; border: none; background: $surface; }
