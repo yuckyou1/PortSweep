@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "portsweep"
-version = "0.3.0.dev0"
-description = "A local-first CLI for auditing listening ports and forgotten services."
+version = "0.3.0rc1"
+description = "A local-first CLI and optional dashboard for development ports, projects, and resources."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

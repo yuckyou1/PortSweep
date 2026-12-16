@@ -3,6 +3,10 @@ name: Publish to PyPI
 on:
   workflow_dispatch:
     inputs:
+      main_ci_run:
+        description: Successful main CI run ID approved for the tagged source
+        required: true
+        type: string
       commit:
         description: Full approved release commit SHA
         required: true
@@ -30,34 +34,39 @@ jobs:
       actions: read
       contents: read
     steps:
-      - name: Verify version tag, CI, and release assets
+      - name: Verify version tag, CI, and approved distributions
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          MAIN_CI_RUN: ${{ inputs.main_ci_run }}
           APPROVED_COMMIT: ${{ inputs.commit }}
           WHEEL_SHA256: ${{ inputs.wheel_sha256 }}
           SDIST_SHA256: ${{ inputs.sdist_sha256 }}
         run: |
           set -euo pipefail
-          version=0.2.0
+          version=0.3.0
           tag="v$version"
           wheel="portsweep-$version-py3-none-any.whl"
           sdist="portsweep-$version.tar.gz"
           [[ "$GITHUB_REPOSITORY" == yuckyou1/PortSweep ]]
           [[ "$GITHUB_REF" == "refs/tags/$tag" ]]
           [[ "$APPROVED_COMMIT" == "$GITHUB_SHA" ]]
+          [[ "$MAIN_CI_RUN" =~ ^[0-9]+$ ]]
           [[ "$WHEEL_SHA256" =~ ^[[:xdigit:]]{64}$ ]]
           [[ "$SDIST_SHA256" =~ ^[[:xdigit:]]{64}$ ]]
 
-          successful=$(gh api --method GET \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f branch=main -f event=push -f status=success -f head_sha="$GITHUB_SHA" \
-            --jq '.total_count')
-          [[ "$successful" -ge 1 ]]
-          [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
-            --json isDraft --jq '.isDraft')" == false ]]
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir dist \
-            --pattern "$wheel" --pattern "$sdist"
+          ci_workflow=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml" --jq .id)
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MAIN_CI_RUN" | jq --exit-status \
+            --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" --argjson workflow "$ci_workflow" \
+            '.workflow_id == $workflow and .head_branch == "main" and .head_sha == $sha and
+             .head_repository.full_name == $repo and .event == "push" and .conclusion == "success"' >/dev/null
+          gh run download "$MAIN_CI_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name "portsweep-distributions-$GITHUB_SHA" --dir reviewed
+          mkdir dist
+          for file in "$wheel" "$sdist"; do
+            [[ -f "reviewed/$file" && ! -L "reviewed/$file" ]]
+            cp -- "reviewed/$file" "dist/$file"
+          done
           printf '%s  %s\n' "${WHEEL_SHA256,,}" "dist/$wheel" \
             "${SDIST_SHA256,,}" "dist/$sdist" | sha256sum --check --strict
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
