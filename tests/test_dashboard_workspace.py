@@ -31,6 +31,7 @@ from portsweep.dashboard_views import (
     PROCESSES,
     PROJECTS,
     STORAGE,
+    _UtilizationBar,
 )
 from portsweep.diagnose_model import Observation
 
@@ -235,6 +236,15 @@ def test_overview_draws_only_collected_trends_and_labels_warnings(demo, monkeypa
             await until(lambda: "p Resume" in app.widget("#keys").content.plain)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("width", (16, 23, 38, 51))
+def test_utilization_bar_uses_the_rendered_column_width(width):
+    console = Console(width=width)
+    [line] = console.render_lines(_UtilizationBar(93.8, ""), pad=False)
+    bar = "".join(segment.text for segment in line)
+    filled = round(width * 0.938)
+    assert bar == "━" * filled + "─" * (width - filled)
 
 
 def test_deep_cancellation_keeps_quick_findings_and_navigation(demo):

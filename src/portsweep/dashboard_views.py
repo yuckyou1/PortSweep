@@ -78,13 +78,19 @@ def _scope_status(section):
     )
 
 
-def _bar(used, width, color):
-    if used is None:
-        return Text("—", style="dim")
-    level = min(width, max(0, round(used / 100 * width)))
-    bar = Text("━" * level, style=color)
-    bar.append("─" * (width - level), style="dim")
-    return bar
+@dataclass(frozen=True, slots=True)
+class _UtilizationBar:
+    used: float
+    color: str
+
+    def __rich_console__(self, console, options):
+        width = options.max_width
+        level = min(width, max(0, round(self.used / 100 * width)))
+        yield Text.assemble(
+            ("━" * level, self.color),
+            ("─" * (width - level), "dim"),
+            no_wrap=True,
+        )
 
 
 def sparkline(samples, width):
@@ -102,7 +108,8 @@ def _metric(title, used, status, detail, width, accent, warning, alert, samples=
     caption = Text("  " + status, style="dim")
     caption.truncate(width - len(value), overflow="ellipsis")
     reading.append_text(caption)
-    rows = [reading, _bar(used, width, color), Text(detail, style="dim")]
+    bar = Text("—", style="dim") if used is None else _UtilizationBar(used, color)
+    rows = [reading, bar, Text(detail, style="dim")]
     if samples is not None:
         recent = Text("Recent ", style="dim")
         if len(samples) < 2:
