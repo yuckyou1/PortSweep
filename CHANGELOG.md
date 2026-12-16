@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 — release candidate 0.3.0rc1
+
+- **Developer process intelligence.** Classify listening development services with bounded runtime, project, and framework evidence. Report ambiguous and unavailable observations.
+- **System resource intelligence.** Report CPU, physical memory, filesystem capacity, and opt-in process measurements and groupings.
+- **Docker intelligence.** Add read-only lifecycle, storage, finite statistics, and preview-overlap views for supported local Docker transport.
+- **Unified diagnostics.** Add quick and deep investigative reports with stable rule identifiers, evidence, coverage, and suggested manual follow-ups.
+- **Interactive dashboard.** Open `top` on Overview with eight keyboard-accessible views, separate source freshness labels, and cancellable diagnostic collection.
+- **Performance.** Reuse a single Windows parent snapshot per request, overlap independent diagnostics, and reuse dashboard labels within one inventory.
+- **Security hardening.** Guard local history ancestry and Docker query routes, recheck the Linux executable, and recover from dashboard worker failures without applying late observations.
+- **Compatibility.** Keep existing command and JSON contracts, the optional Textual extra, and history schema 3. Preserve the Windows and guarded Linux management paths. macOS capacity and management and unverified native Linux or Windows-container Docker capabilities remain outside verified coverage.
+
 ## 0.2.0
 
 - Refine the dashboard with single-line search, cached selection details, responsive inventory columns, and a collapsible section for individual unresolved observations. Sort by known RSS by default and label action candidates as requiring review.

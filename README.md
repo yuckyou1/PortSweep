@@ -1,188 +1,107 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logo-dark.png">
-  <img src="assets/branding/logo-light.png" alt="PortSweep" width="440">
+  <img src="assets/branding/logo-light.png" alt="PortSweep" width="360">
 </picture>
 
-**Find the services you forgot were running.**
+# PortSweep
 
-[![PyPI version](https://img.shields.io/pypi/v/portsweep)](https://pypi.org/project/portsweep/)
-[![CI status](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml)
-[![Tested on Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11%20to%203.14-blue)](docs/platforms.md)
+**Your development environment, under control.**
+
+See what owns your development ports, connect running services to projects, and review host and Docker resources from a local CLI or an optional keyboard dashboard.
+
+[![Published version on PyPI](https://img.shields.io/pypi/v/portsweep)](https://pypi.org/project/portsweep/)
+[![CI on stable main](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/github/license/yuckyou1/PortSweep)](LICENSE)
 
-When a dev server says “address already in use,” PortSweep shows what is listening, where it is bound, and which process owns it. Record sampled activity locally, then review the evidence and preview the impact before authorizing cleanup. PortSweep reads local OS tables without network probes.
+[![PortSweep dashboard walkthrough showing a development listener, its project, Docker storage, and a diagnostic finding](assets/branding/v030/walkthrough.gif)](assets/branding/v030/overview.png)
+
+The walkthrough runs the actual dashboard with synthetic workstation data and signals disabled. [Dashboard gallery and keyboard guide](docs/dashboard.md)
+
+An occupied port tells you where to start. PortSweep shows the listener's verified owner when the OS exposes it, adds project and Docker evidence, and lets you inspect the impact before authorizing a supported process action.
 
 ## Install
 
-Use a current security-patched Python 3.11–3.14.
+**PyPI currently serves v0.2.0.** This branch documents the local v0.3.0 release candidate, `0.3.0rc1`. The resource and diagnostic commands below require the candidate.
 
-For an isolated command-line installation with [pipx](https://github.com/pypa/pipx#install-pipx):
-
-```console
-pipx install portsweep
-```
-
-To install into an activated virtual environment with pip:
+On a supported Python 3.11–3.14 environment, install the published CLI or its dashboard extra.
 
 ```console
-python -m pip install portsweep
+pip install portsweep
+pip install "portsweep[tui]"
 ```
 
-Check your installation with `portsweep --version`. Find published wheels and checksums in [GitHub Releases](https://github.com/yuckyou1/PortSweep/releases) or [install from source](#install-from-source).
+For the candidate, use its reviewed local wheel. Append `[tui]` inside the quotes for the dashboard.
 
-## See it in action
+```console
+python -m pip install "./portsweep-0.3.0rc1-py3-none-any.whl[tui]"
+portsweep --version
+```
 
-[![PortSweep v0.2.0 dashboard demonstration. Group processes, expand unresolved bindings, and inspect the impact of stopping a process.](assets/branding/dashboard-demo.gif)](assets/branding/dashboard-demo.gif)
+From an approved source checkout, install `.` for the core CLI or `".[tui]"` for the dashboard. For the published version, `pipx install portsweep` or `pipx install "portsweep[tui]"` creates an isolated installation. [GitHub releases](https://github.com/yuckyou1/PortSweep/releases)
 
-The capture uses the v0.2.0 dashboard with synthetic inventory, project, Docker, and snapshot data. The demo disables process actions. [Run the demo](examples/README.md) or read the [v0.2.0 release notes](docs/release-notes-v0.2.0.md).
+## Quick start
 
 ```console
 portsweep scan
-portsweep scan --non-loopback
-portsweep inspect 5432/tcp
-portsweep doctor
+portsweep scan --dev
+portsweep projects
+portsweep system
+portsweep top
 ```
 
-Group endpoints by verified process instance or narrow the inventory to the bindings relevant to a conflict.
+Use `scan --dev` for evidence-backed development hints, including corroborated listeners on unconventional ports. `projects` groups verified listener owners by inferred local project. `system` reports local CPU, memory, and supported filesystem usage. Press `0` for Overview and `1` for Network in `top`, or use `?` for the full keyboard reference. [CLI reference](docs/cli.md)
 
-```console
-portsweep scan --group process --compact --sort endpoints
-portsweep scan --process node --tcp --port 3000
-portsweep scan --group process --min-memory 100 --sort memory
-portsweep scan --dev --non-loopback
-```
-
-Group previews show a few bindings and the number omitted. Run a fresh `portsweep scan --pid PID` for all visible bindings with that observed PID. [Scan filters and evidence](docs/cli.md#scan-inventory)
-
-### Resolve a development port conflict
+### Resolve a port conflict
 
 ```console
 portsweep check 3000 5432 6379
-portsweep free 3000 --dry-run
-portsweep free 3000
+portsweep inspect 3000/tcp --project
 portsweep free 3000 --suggest
+portsweep free 3000 --dry-run
 ```
 
-`check` uses passive local observations. An unobserved bind can still fail at startup. `free` shows the selected process’s impact and requires an interactive `yes` before termination. Candidate ports stay unreserved. [Developer workflows](examples/port-conflicts.md) · [Exit codes and JSON](docs/cli.md#port-preflight)
+`check` and `--suggest` use passive local observations. Candidate ports remain unreserved, and missing observations can reflect limited visibility. A dry run previews the visible impact. Interactive `free`, `kill`, and the Network dashboard action require separate authorization of the verified target. [Process-management safeguards](docs/management.md)
 
-### Identify a project or Docker mapping
+### Inspect Docker and resource findings
 
 ```console
-portsweep projects --compact --process node
-portsweep inspect 3000/tcp --project
-portsweep docker --port 5432
-portsweep check 5432 --docker
+portsweep docker audit
+portsweep docker storage
+portsweep docker stats --limit 1
+portsweep docker duplicates
+portsweep diagnose
+portsweep diagnose --deep
 ```
 
-Project hints come from working-directory markers. Docker mappings come from a verified local Docker transport. Both provide context alongside host socket ownership. [Project and Docker workflows](examples/project-and-docker.md)
+Docker collection is read-only and requires a supported local transport. It reports lifecycle and health details where available, finite statistics, storage categories, and possible preview overlap. Docker-reported reclaimable figures are estimates. Diagnostics explain findings and coverage and suggest read-only next steps. Deep collection adds project, process, and storage evidence and can take longer. [Docker views](docs/v030/PHASE_C.md) · [Diagnostic rules](docs/v030/PHASE_D.md)
 
-On the v0.3.0 development branch, `scan --dev` can recognize project-backed development listeners on unconventional ports. Use `inspect PORT --project` to see the evidence and its limits. [Phase A developer detection](docs/v030/PHASE_A.md)
-
-The development branch also adds `portsweep system` for local CPU, memory and disk capacity. Use `portsweep system --memory --processes --limit 10` to rank application families by observed resident memory. [Phase B resource intelligence](docs/v030/PHASE_B.md)
-
-Use `portsweep docker audit`, `docker storage`, `docker stats` and `docker duplicates` on the development branch to review local Docker lifecycle, accounting, finite resource samples and possible preview overlap. [Phase C Docker resource views](docs/v030/PHASE_C.md)
-
-Use `portsweep diagnose` on the development branch for a quick, read-only view of resource findings and their evidence. Add `--deep` when you need native project attribution, Docker lifecycle detail or storage observations. [Phase D rules and coverage](docs/v030/PHASE_D.md)
-
-### Compare before and after
+### Compare changes
 
 ```console
 portsweep snapshot save before-dev
 portsweep diff before-dev
-portsweep snapshot list
-```
-
-Save a baseline before starting a development stack, then compare it with a fresh inventory. The diff reports newly observed bindings, changes in verified process instances, and possible binding transitions. Limited visibility qualifies missing bindings. Named snapshots stay in local SQLite, and JSON omits local identifiers. [Snapshot and diff workflows](examples/network-changes.md)
-
-### Use the workstation dashboard
-
-Install the dashboard extra in your existing pip environment and open `top` in an interactive terminal.
-
-```console
-python -m pip install "portsweep[tui]"
-portsweep top
-```
-
-For a pipx installation, use `pipx install --force "portsweep[tui]"` to reinstall PortSweep with the extra.
-
-Search by name, PID, or port and sort by known RSS or binding count. Expand unresolved observations individually and inspect project markers, local Docker mappings, and saved-state changes from the keyboard. Requesting an impact preview runs fresh verification. Stopping a process requires separate explicit authorization. [Dashboard usage and shortcuts](docs/dashboard.md)
-
-The v0.3.0 development branch opens `top` on a workstation overview and adds process, storage, and diagnostic views alongside Network, Projects, Docker, and Changes. Install `".[tui]"` from the development checkout to try them. [Phase E development and validation](docs/v030/PHASE_E.md)
-
-## Observe, review, and export
-
-```console
 portsweep watch --record --duration 60
-portsweep history --port 5432 --days 7
-portsweep idle --port 5432 --explain
-portsweep report idle --format json
-portsweep storage status
+portsweep report history --format json
 ```
 
-- **Inventory** lists IPv4 and IPv6 TCP listeners and UDP bindings, with process ownership and binding scope where visible. `inspect` lists all visible owners on a port. A non-loopback binding alone cannot establish external reachability.
-- **Watch and history** sample in the foreground every two seconds by default. Recording is opt-in. Short TCP connections can fall between samples, and a long connection can appear more than once. UDP activity is unmeasured. Restricted visibility can make activity unknown.
-- **Service review** explains which verified listeners have recent TCP matches, enough recorded evidence for manual review, or insufficient evidence. An absence of sampled activity does not establish that a service is unused.
-- **Reports** export JSON or CSV with local identifiers redacted by default. Ports, times, and resource usage may remain. An explicit output path creates a new file and protects an existing one.
+Named snapshots and opt-in watch history use local SQLite. A snapshot diff reports observed changes and qualifies gaps in visibility. [History and storage](docs/storage.md)
 
-## Preview before stopping a process
+## Platform support
 
-```console
-portsweep kill 3000 --tcp --dry-run
-portsweep kill 3000 --tcp
-portsweep cleanup --dry-run
-```
+| Platform | Verified behavior and limits |
+| --- | --- |
+| Windows | Local socket inventory and standard-user process management on disposable listeners. Resource views and the local Docker Desktop Linux engine were exercised. VHDX metadata covers the documented default path and cannot identify the running engine's active disk. |
+| Linux | Core and dashboard validated in non-root Docker on WSL2. Native Linux daemon and process-management support await separate validation. The guarded pidfd backend requires verified user scope. |
+| macOS | Portable read-only commands can return partial or unavailable data. Filesystem capacity, local Docker transport, project-root attribution, named snapshots, and process termination are unsupported by their current adapters. Fresh candidate CI is pending. |
 
-The preview shows the selected process and its visible endpoints. Enter declines the operation. Type `yes` or use the explicit `--yes` flag to authorize `kill`. PortSweep revalidates the pinned process identity and the affected endpoints before acting. A changed target requires a fresh preview and authorization. Interactive `cleanup` requires individual PID selection. In a non-interactive shell, `cleanup` is preview-only.
+[Detailed platform matrix](docs/v030/PLATFORM_CAPABILITIES.md)
 
-**Windows termination is immediate and can lose unsaved data.** Review every endpoint in the preview. The post-action check reports process exit and what one subsequent socket snapshot can see. [Management safety and limits](docs/management.md)
+## Safety and privacy
 
-## Platform compatibility
+PortSweep has no telemetry and does not probe network reachability. It does not collect process environments, unrestricted command lines, credentials, or packet payloads. Local terminal inspection may show workstation identifiers. Machine-readable reports use their documented redaction defaults. Shared memory and Docker storage estimates do not establish what could safely be reclaimed.
 
-| Platform | Inventory, monitoring, history, review, and reports | Process management |
-| --- | --- | --- |
-| Windows | Validated under a standard user with disposable TCP and UDP endpoints | Validated on disposable processes in an interactive, non-service session |
-| Linux | Read-only workflows tested in non-root Docker on WSL2. Restricted sockets may be omitted | Guarded pidfd backend. Native Linux user-scope actions remain unverified |
-| macOS | Read-only commands handle backend restrictions. System-wide collection normally requires elevated privileges | Blocked |
-
-See [platform validation](docs/platforms.md) for the environments and CI coverage. Use `--no-color` or `NO_COLOR` for plain output.
-
-## Privacy and removal
-
-PortSweep has no telemetry. It collects no process arguments, process environments, credentials, or packet payloads. Recorded history stays in local SQLite and excludes account names, executable paths, and peer endpoints. Live `inspect` can show local paths and account names. Keep local history and unredacted output private. [Storage paths and retention](docs/cli.md)
-
-To remove PortSweep, use `pipx uninstall portsweep` for a pipx installation or `python -m pip uninstall portsweep` in the environment where pip installed it. To remove recorded history too, stop active watches and obtain its path with `portsweep storage status` before uninstalling. Remove the identified database and any adjacent SQLite sidecars after backing up anything you want to keep.
+**Windows termination is immediate and can lose unsaved work.** Review the full visible impact before authorizing an action. PortSweep rechecks identity and ownership, then reports process exit and endpoint observations separately. [Safety model](docs/management.md) · [Report schema](docs/report-schema.md)
 
 ## Contribute
 
-Share feedback in [GitHub Discussions](https://github.com/yuckyou1/PortSweep/discussions) or see the [v0.2.0 backlog](docs/roadmap.md).
-
-Read the [CLI reference](docs/cli.md), [contribution guide](CONTRIBUTING.md), or [security reporting policy](SECURITY.md).
-
-Released under the [MIT License](LICENSE).
-
-## Install from source
-
-Check out the `v0.2.0` tag to install the published release from its exact source. To work on current development, follow the [contribution guide](CONTRIBUTING.md).
-
-```console
-git clone https://github.com/yuckyou1/PortSweep.git
-cd PortSweep
-git switch --detach v0.2.0
-python -m venv .venv
-```
-
-On Windows PowerShell:
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install .
-.\.venv\Scripts\portsweep.exe --version
-```
-
-On Linux or macOS:
-
-```sh
-.venv/bin/python -m pip install .
-.venv/bin/portsweep --version
-```
-
-Activate the environment to use `portsweep` directly, or run `python -m portsweep` with the environment's Python. To install the reviewed release wheel, use `python -m pip install dist/portsweep-0.2.0-py3-none-any.whl` or append `[tui]` to a quoted wheel path for the dashboard. Back up recorded history before the first schema 3 write if you may return to v0.1.0. [Release verification](docs/release.md) · [Storage migration](docs/storage.md#schema-and-migration)
+[Contributing](CONTRIBUTING.md) · [Security reporting](SECURITY.md) · [Discussions](https://github.com/yuckyou1/PortSweep/discussions) · [MIT License](LICENSE)

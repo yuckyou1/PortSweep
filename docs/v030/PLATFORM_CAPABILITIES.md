@@ -1,6 +1,6 @@
 # Platform capabilities and verification
 
-Phase F capability status applies to the `0.3.0.dev0` development branch. **Live** means exercised in the named environment. **Tested** means fixtures or scripted behavior. **Partial** means the provider can omit observations or fields. **Pending** means there is no equivalent Phase F platform evidence. **Unsupported** means the application guards or lacks that capability.
+The `0.3.0rc1` candidate carries forward the Phase F platform boundaries. **Live** means exercised in the named environment. **Tested** means fixtures or scripted behavior. **Partial** means the provider can omit observations or fields. **Pending** means live candidate evidence remains open. **Unsupported** means the application guards or lacks that capability. [Candidate validation](PHASE_G.md)
 
 | Capability | Windows 11 standard user | Non-root Linux Docker on WSL2 | Native Linux | macOS |
 | --- | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 # Interactive dashboard
 
-Install the optional dashboard in the same environment as PortSweep. PyPI v0.2.0 uses the earlier dashboard. The views and shortcuts on this page describe the v0.3.0 development checkout.
+Install the optional dashboard in the same environment as PortSweep. PyPI v0.2.0 uses the earlier dashboard. The views and shortcuts on this page describe the `0.3.0rc1` candidate.
 
 ```console
 python -m pip install ".[tui]"
@@ -12,6 +12,10 @@ portsweep top --no-color
 For the published version, install `portsweep[tui]` through pip or run `pipx install --force "portsweep[tui]"` to reinstall a pipx installation with the extra. A locally built wheel accepts `[tui]` at the end of its quoted path. The extra uses Textual `>=8.2.8,<9`. Core commands work without it.
 
 Use interactive input and output. For redirected execution use a CLI equivalent such as `scan`, `system --json`, `docker audit --json`, or `diagnose --json`. The default Network refresh interval is four seconds and accepts whole seconds from 2 through 120. Use `--no-color` or `NO_COLOR` for a monochrome display. At 80 columns, abbreviated navigation and a lower selection summary keep the table usable. Wider terminals move details alongside the table. Arrow keys, labels, underline, and reverse focus communicate state with or without color.
+
+## Dashboard gallery
+
+The screens show the actual candidate dashboard rendering synthetic local resources. [Overview](../assets/branding/v030/overview.png) · [Network inspection](../assets/branding/v030/network-inspection.png) · [Processes](../assets/branding/v030/processes.png) · [Projects](../assets/branding/v030/projects.png) · [Docker lifecycle](../assets/branding/v030/docker.png) · [Storage](../assets/branding/v030/storage.png) · [Diagnostics](../assets/branding/v030/diagnostics.png) · [Compact terminal](../assets/branding/v030/compact.png) · [Monochrome](../assets/branding/v030/monochrome.png) · [Walkthrough](../assets/branding/v030/walkthrough.gif)
 
 ## Navigate and collect
 

@@ -1,5 +1,7 @@
 # PortSweep v0.2.0 release checklist
 
+This is the historical v0.2.0 process. For the active candidate and future v0.3.0 promotion, use the [v0.3.0 runbook](v030/RELEASE_RUNBOOK.md).
+
 ## Build and verify the artifacts
 
 Use a clean source archive from the exact reviewed commit and a security-patched CPython 3.11–3.14. Record the commit, platform, Python patch version, and tool versions. The Windows reference build uses Python 3.12 and these tools.

@@ -16,7 +16,7 @@ The [Phase D validation record](PHASE_D.md) tracks the diagnostic gate, includin
 
 The [Phase E validation record](PHASE_E.md) covers the bounded dashboard, real terminal captures, cancellation, measured latency and read-only routes. Standalone Windows Terminal owner acceptance is an explicit checkpoint alongside the next phase approval.
 
-The [Phase F validation record](PHASE_F.md) covers source findings and regressions, paired benchmarks, async and soak evidence, supply chain, and the current platform and blocker matrix. Standalone Windows Terminal acceptance and approval to start Phase G remain separate from local engineering validation.
+The [Phase F validation record](PHASE_F.md) covers source findings and regressions, paired benchmarks, async and soak evidence, supply chain, and the platform matrix. Phase F is accepted. The [Phase G candidate report](PHASE_G.md) records the local candidate checks and keeps standalone Windows Terminal acceptance and hosted CI approval open.
 
 ## Functional and compatibility acceptance
 
@@ -37,3 +37,5 @@ The [Phase F validation record](PHASE_F.md) covers source findings and regressio
 - Verify GitHub and PyPI assets and obtain independent owner approval for public release operations through the existing protected publishing process.
 
 Phase owners can review the [roadmap](IMPLEMENTATION_ROADMAP.md), [security model](SECURITY_MODEL.md), [CLI contract](CLI_CONTRACT.md), and [baseline](PERFORMANCE_BASELINE.md) against these gates.
+
+Stable promotion requires the owner's acceptance of the checked candidate and explicit approval of the stable version change. Build the exact stable source twice, audit and smoke-test it, and verify CI on that exact commit after separately authorized `main` promotion. The protected workflow requires the approved successful main CI run and both approved stable artifact hashes before its independent `pypi` reviewer gate. [Promotion and verification sequence](RELEASE_RUNBOOK.md)
