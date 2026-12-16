@@ -26,23 +26,23 @@ An occupied port tells you where to start. PortSweep shows the listener's verifi
 
 ## Install
 
-**PyPI currently serves v0.2.0.** This checkout documents v0.3.0. Use the local v0.3.0 wheel below for the resource and diagnostic commands.
+**PortSweep v0.3.0 is available on PyPI** for Python 3.11–3.14. [PyPI release](https://pypi.org/project/portsweep/0.3.0/) · [Release notes](https://github.com/yuckyou1/PortSweep/releases/tag/v0.3.0)
 
-On a supported Python 3.11–3.14 environment, install the published CLI or its dashboard extra.
-
-```console
-pip install portsweep
-pip install "portsweep[tui]"
-```
-
-For v0.3.0 before publication, use the reviewed local wheel. Append `[tui]` inside the quotes for the dashboard.
+Install or upgrade the CLI with `pip`. Choose the `[tui]` extra to include the optional dashboard.
 
 ```console
-python -m pip install "./portsweep-0.3.0-py3-none-any.whl[tui]"
-portsweep --version
+python -m pip install --upgrade portsweep
+python -m pip install --upgrade "portsweep[tui]"
 ```
 
-From an approved source checkout, install `.` for the core CLI or `".[tui]"` for the dashboard. For the published version, `pipx install portsweep` or `pipx install "portsweep[tui]"` creates an isolated installation. [GitHub releases](https://github.com/yuckyou1/PortSweep/releases)
+For an isolated installation with `pipx`, choose one of these commands.
+
+```console
+pipx install portsweep
+pipx install "portsweep[tui]"
+```
+
+Check your installation with `portsweep --version`. From a source checkout, use `python -m pip install .` for the CLI or `python -m pip install ".[tui]"` for the dashboard.
 
 ## Quick start
 
@@ -97,7 +97,7 @@ Named snapshots and opt-in watch history use local SQLite. A snapshot diff repor
 | --- | --- |
 | Windows | Local socket inventory and standard-user process management on disposable listeners. Resource views and the local Docker Desktop Linux engine were exercised. VHDX metadata covers the documented default path and cannot identify the running engine's active disk. |
 | Linux | Core and dashboard validated in non-root Docker on WSL2. Native Linux daemon and process-management support await separate validation. The guarded pidfd backend requires verified user scope. |
-| macOS | Portable read-only commands can return partial or unavailable data. Filesystem capacity, local Docker transport, project-root attribution, named snapshots, and process termination are unsupported by their current adapters. Fresh candidate CI is pending. |
+| macOS | Hosted CI covers the core CLI and dashboard on Python 3.11–3.14. Portable read-only commands can return partial or unavailable data. Filesystem capacity, local Docker transport, project-root attribution, named snapshots, and process termination are unsupported by their current adapters. |
 
 [Detailed platform matrix](docs/v030/PLATFORM_CAPABILITIES.md)
 
