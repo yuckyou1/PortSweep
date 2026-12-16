@@ -370,35 +370,43 @@ def test_native_passive_expectation_against_owned_loopback_listener(
     monkeypatch, capsys
 ):
     original = inventory.collect
+    inventory_read = None
+
+    def collect_port(**kwargs):
+        nonlocal inventory_read
+        inventory_read = original(ports=frozenset({port}), **kwargs)
+        return inventory_read
+
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         port = listener.getsockname()[1]
-        monkeypatch.setattr(
-            inventory,
-            "collect",
-            lambda **kwargs: original(ports=frozenset({port}), **kwargs),
+        monkeypatch.setattr(inventory, "collect", collect_port)
+        status = cli.main(
+            [
+                "diagnose",
+                "--category",
+                "network",
+                "--expect-port",
+                str(port),
+                "--address",
+                "127.0.0.1",
+                "--json",
+            ]
         )
-        assert (
-            cli.main(
-                [
-                    "diagnose",
-                    "--category",
-                    "network",
-                    "--expect-port",
-                    str(port),
-                    "--address",
-                    "127.0.0.1",
-                    "--json",
-                ]
-            )
-            == 0
-        )
-        raw = capsys.readouterr().out
+        result = capsys.readouterr()
+        raw = result.out
         report = json.loads(raw)
-        assert {item["rule_id"] for item in report["findings"]} >= {
-            "network.bind-conflict"
-        }
+        rules = {item["rule_id"] for item in report["findings"]}
+        assert inventory_read is not None
+        if sys.platform == "darwin" and inventory_read.coverage == "Denied":
+            assert status == 1
+            assert report["coverage"]["sockets"]["status"] == "unavailable"
+            assert "network.expectation-unassessed" in rules
+            assert "network.bind-conflict" not in rules
+        else:
+            assert status == 0, result.err
+            assert "network.bind-conflict" in rules
         assert "127.0.0.1" not in raw
         assert listener.fileno() != -1
 

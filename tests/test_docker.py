@@ -3,6 +3,7 @@ import json
 import os
 import socket
 import sys
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -160,6 +161,12 @@ def test_context_priority_and_pinning(tmp_path, monkeypatch):
 
 
 def test_local_query_rejects_unapproved_route_before_launch(monkeypatch):
+    # Exercise the route guard independently of native filesystem admission.
+    monkeypatch.setattr(
+        docker,
+        "LocalFilesystem",
+        lambda: SimpleNamespace(directory=lambda _: nullcontext()),
+    )
     monkeypatch.setattr(docker, "_trusted_executable", lambda _: Path("docker"))
     monkeypatch.setattr(
         docker, "_effective_endpoint", lambda *_, **__: "verified-local"

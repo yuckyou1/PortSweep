@@ -17,6 +17,8 @@ def smoke(wheel: Path, wheelhouse: Path | None, *, tui=False) -> None:
     with tempfile.TemporaryDirectory(prefix="portsweep-smoke-") as directory:
         root = Path(directory).resolve()
         environment = root / "venv"
+        home = root / "home"
+        home.mkdir()
         venv.EnvBuilder(with_pip=True).create(environment)
         scripts = environment / ("Scripts" if os.name == "nt" else "bin")
         launcher = scripts / ("portsweep.exe" if os.name == "nt" else "portsweep")
@@ -31,7 +33,7 @@ def smoke(wheel: Path, wheelhouse: Path | None, *, tui=False) -> None:
         )
         env = dict(
             os.environ,
-            HOME=str(root),
+            HOME=str(home),
             XDG_STATE_HOME=str(root / "state"),
             LOCALAPPDATA=str(root / "profile"),
             NO_COLOR="1",
@@ -181,11 +183,13 @@ asyncio.run(smoke())
                     and "Matching endpoints: 1" in grouped
                 )
                 assert "Loopback" in run(launcher, "inspect", port)
-                (root / "pyproject.toml").touch()
+                project_root = root / "project"
+                project_root.mkdir()
+                (project_root / "pyproject.toml").touch()
                 previous = Path.cwd()
                 try:
                     # The listener belongs to this smoke-test Python process.
-                    os.chdir(root)
+                    os.chdir(project_root)
                     projects = json.loads(
                         run(
                             launcher,
@@ -193,7 +197,7 @@ asyncio.run(smoke())
                             "--port",
                             port,
                             "--path",
-                            str(root),
+                            str(project_root),
                             "--json",
                         )
                     )
