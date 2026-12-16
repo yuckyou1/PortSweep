@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logo-dark.png">
-  <img src="assets/branding/logo-light.png" alt="PortSweep" width="360">
+  <img src="assets/branding/logo-light.png" alt="PortSweep logo" width="320">
 </picture>
 
 # PortSweep
@@ -13,7 +13,12 @@ See what owns your development ports, connect running services to projects, and 
 [![CI on stable main](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/yuckyou1/PortSweep/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/github/license/yuckyou1/PortSweep)](LICENSE)
 
-[![PortSweep dashboard walkthrough showing a development listener, its project, Docker storage, and a diagnostic finding](assets/branding/v030/walkthrough.gif)](assets/branding/v030/overview.png)
+<a href="assets/branding/v030/walkthrough.gif">
+  <picture>
+    <source media="(max-width: 600px)" srcset="assets/branding/v030/compact.png">
+    <img src="assets/branding/v030/walkthrough.gif" alt="PortSweep dashboard showing a development listener, its project, Docker storage, and a diagnostic finding">
+  </picture>
+</a>
 
 The walkthrough runs the actual dashboard with synthetic workstation data and signals disabled. [Dashboard gallery and keyboard guide](docs/dashboard.md)
 

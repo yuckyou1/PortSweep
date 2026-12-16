@@ -4,7 +4,7 @@ This runbook stages a locally reviewed candidate, a separately approved stable b
 
 ## Candidate approval and hosted CI
 
-1. Compare the local candidate commit, wheel and source archive with the signed-off handoff. Complete [standalone Windows Terminal UAT](OWNER_UAT.md).
+1. Compare the local candidate commit, wheel and source archive with the release handoff. Complete [standalone Windows Terminal UAT](OWNER_UAT.md).
 2. Obtain explicit owner approval to push the candidate branch and run hosted CI. The push triggers CI. The expected matrix is 12 core jobs, 12 dashboard jobs, dependency audit, and secret scan.
 3. Confirm the remote result has the full candidate SHA, `event=push`, branch `develop/v0.3.0`, and a successful conclusion. Review skips and job summaries. Work through failures on development and ask for acceptance again if source changes.
 
@@ -18,6 +18,14 @@ gh run watch $CandidateRunId --repo $Repo --exit-status
 ```
 
 Use the returned candidate CI run ID as `$CandidateRunId` once it appears. Resolve an existing run record before proceeding. The push provides the invocation. The candidate receives neither a tag nor a PyPI upload.
+
+For each candidate, stable development, and main CI run, inspect the run and its jobs using the reviewed run ID.
+
+```powershell
+gh run view $CiRunId --repo $Repo --json event,headBranch,headSha,conclusion,jobs,url
+```
+
+Confirm the full expected SHA, branch, push event, successful conclusion, and 26 successful jobs. Inspect platform-specific skips in the test output.
 
 ## Stable source and main verification
 
@@ -49,10 +57,11 @@ gh run list --repo $Repo --workflow ci.yml --branch main --commit $Stable --even
 gh run watch $MainRunId --repo $Repo --exit-status
 ```
 
-Use the successful exact-SHA main CI run ID as `$MainRunId`. The Ubuntu/Python 3.12 push job produces the canonical reviewed distributions twice from the same commit. Different build hosts can produce different bytes. Download that run's files, inspect and install those exact bytes, audit them, compare both hashes with `SHA256SUMS`, and obtain explicit owner approval of the run, SHA and hashes. Keep a copy before artifact retention expires. [Downloading workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+Use the successful exact-SHA main CI run ID as `$MainRunId`. The Ubuntu/Python 3.12 push job produces the canonical reviewed distributions twice from the same commit. Different build hosts can produce different bytes. Download that run's files, inspect and install those exact bytes, audit them, compare both hashes with `SHA256SUMS`, and obtain explicit owner approval of the run, SHA and hashes. The publisher requires the original CI artifact while it is retained. If it expires, obtain approval to rerun exact-source main CI and repeat artifact review and approval. [Downloading workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
 
 ```powershell
 $Canonical = 'reports/v030-stable/canonical'
+if (Test-Path -LiteralPath $Canonical) { throw 'Choose a fresh canonical download directory' }
 gh run download $MainRunId --repo $Repo --name "portsweep-distributions-$Stable" --dir $Canonical
 $Wheel = Join-Path $Canonical 'portsweep-0.3.0-py3-none-any.whl'
 $Source = Join-Path $Canonical 'portsweep-0.3.0.tar.gz'
@@ -82,7 +91,10 @@ gh api "repos/$Repo/environments/pypi/deployment-branch-policies" --jq '.branch_
 Require explicit authorization for the tag and public registry publication. Immediately recheck the current main SHA, the CI run, the approved hashes, that the local and remote tag and GitHub release are unused, and that PyPI has no v0.3.0 files. An existing tag or publication is a blocker. Use the verified canonical files and stable SHA. The publisher verifies the successful main CI run and exact artifact bytes before requesting owner review. [PyPI project metadata](https://pypi.org/pypi/portsweep/json)
 
 ```powershell
-git ls-remote origin refs/heads/main refs/tags/v0.3.0 'refs/tags/v0.3.0^{}'
+$RemoteRefs = git ls-remote origin refs/heads/main refs/tags/v0.3.0 'refs/tags/v0.3.0^{}'
+if ($LASTEXITCODE) { throw 'Could not read release refs' }
+if ($RemoteRefs -notcontains ($Stable + [char]9 + 'refs/heads/main')) { throw 'Public main differs from the approved release source' }
+if ($RemoteRefs -match 'refs/tags/v0\.3\.0' -or (git tag --list v0.3.0)) { throw 'Release tag already exists' }
 $Registry = Invoke-RestMethod 'https://pypi.org/pypi/portsweep/json'
 if ($Registry.releases.PSObject.Properties.Name -contains '0.3.0') { throw 'Version already exists on PyPI' }
 git tag -a v0.3.0 $Stable -m 'PortSweep v0.3.0'
@@ -101,7 +113,9 @@ Check `https://pypi.org/pypi/portsweep/0.3.0/json`. Confirm the expected version
 ```powershell
 $Metadata = Invoke-RestMethod 'https://pypi.org/pypi/portsweep/0.3.0/json'
 $Expected = @{ 'portsweep-0.3.0-py3-none-any.whl'=$WheelHash; 'portsweep-0.3.0.tar.gz'=$SourceHash }
-if ($Metadata.info.version -ne '0.3.0' -or $Metadata.urls.Count -ne 2) { throw 'Unexpected published metadata' }
+if ($Metadata.info.version -ne '0.3.0' -or $Metadata.info.requires_python -ne '>=3.11' -or $Metadata.urls.Count -ne 2) {
+    throw 'Unexpected published metadata'
+}
 $Downloaded = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("portsweep-public-" + [guid]::NewGuid()))
 foreach ($File in $Metadata.urls) {
     $Url = [uri]$File.url

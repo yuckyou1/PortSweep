@@ -20,6 +20,6 @@ portsweep --version
 portsweep top
 ```
 
-The v0.2.0 history database remains compatible. Back up the closed database before an upgrade if preserving an independent copy matters. If moving from v0.1.0 and you may downgrade, review the [schema 3 migration](storage.md#schema-and-migration). Windows and Linux state directories must be ordinary verified local paths. [Platform matrix](v030/PLATFORM_CAPABILITIES.md)
+The v0.2.0 history database remains compatible. Back up the closed database before an upgrade if preserving an independent copy matters. If moving from v0.1.0 and you may downgrade, review the [schema 3 migration](https://github.com/yuckyou1/PortSweep/blob/v0.3.0/docs/storage.md#schema-and-migration). Windows and Linux state directories must be ordinary verified local paths. [Platform matrix](https://github.com/yuckyou1/PortSweep/blob/v0.3.0/docs/v030/PLATFORM_CAPABILITIES.md)
 
-Windows process management was exercised on disposable listeners. Linux container validation on WSL2 is scoped to that environment. Native Linux daemon and termination verification remain separate, and macOS keeps its capability restrictions. Docker integrations remain read-only. [Management safeguards](management.md) · [CLI reference](cli.md)
+Windows process management was exercised on disposable listeners. Linux container validation on WSL2 is scoped to that environment. Native Linux daemon and termination verification remain separate, and macOS keeps its capability restrictions. Docker integrations remain read-only. [Management safeguards](https://github.com/yuckyou1/PortSweep/blob/v0.3.0/docs/management.md) · [CLI reference](https://github.com/yuckyou1/PortSweep/blob/v0.3.0/docs/cli.md)

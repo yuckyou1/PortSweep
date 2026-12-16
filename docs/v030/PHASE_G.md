@@ -14,11 +14,36 @@ Phase G prepares the local `0.3.0rc1` candidate on `develop/v0.3.0` from the app
 
 The candidate preserves Windows, Ubuntu, and macOS across Python 3.11–3.14. Each platform has core and optional Textual jobs, plus the separate dependency and secret checks. The existing Ubuntu/Python 3.12 push job builds and verifies the canonical tagged-publication inputs without adding a new job. Hosted candidate CI requires explicit approval to push. [CI and stable sequence](RELEASE_RUNBOOK.md)
 
+## Local validation
+
+| Environment | Evidence |
+| --- | --- |
+| Windows 11 standard user, Python 3.12.3 | 592 passed, 9 capability skips. Native ConPTY exercised all eight views, live resize, and terminal restoration. Four additional ConPTY runs exercised repeated startup and shutdown. |
+| Non-root Docker on WSL2, Python 3.12.16, kernel 5.15.167.4 | 578 passed, 23 capability skips. Installed-wheel PTY passed navigation, cancellation, resize, and alternate-screen restoration. No host Docker socket was mounted. |
+| Windows distribution installs | Fresh offline core and Textual installations from both archive formats, from outside the source tree. Both entry points and version output passed. The core installation worked without Textual. Official v0.2.0 core and Textual installations were smoke-tested separately. An isolated upgrade preserved schema 3 watch data and a named snapshot and accepted a new snapshot. |
+| Windows CLI and Docker Desktop | Quick-start commands ran with a disposable loopback listener and fresh application state. The local Linux Engine answered audit, statistics, and duplicate checks. Storage and some deep diagnostic sources reported partial coverage. |
+
+The exact artifact checks and raw outputs are in the local acceptance directory. The archive inspection verifies dependency and Python metadata, the console entry point, every wheel RECORD hash, and the absence of private paths, local state, caches, and public demonstration media.
+
 ## Security and publication protection
 
 Review and validation retain Phase F's link protections, process identity rechecks, Docker query restrictions, and scheduler bounds. The candidate changes no process or Docker authority. The publication workflow now requires an explicit successful `main` CI run ID. It checks the workflow, repository, event, main branch, exact tag commit, and both approved hashes before a separate deploy job can enter the `pypi` environment. Only verified files are handed over. This permits PyPI verification before the public GitHub release is created.
 
+On December 16, 2026, pip-audit 2.10.1 queried PyPI's advisory service for 38 recorded dependency versions and four declared minimum versions. It reported no known vulnerabilities in those versions. Runtime dependencies remain psutil and Rich, with Textual optional. The Windows validation used psutil 7.2.2, Rich 15.0.0, and Textual 8.2.8. The package is MIT-licensed and those direct dependency licenses remain BSD-3-Clause, MIT, and MIT, respectively. Exact pins and audit output are in the acceptance directory. The local workflow verifier allowed the expected case and refused 14 mismatched inputs or CI/artifact conditions.
+
 The live GitHub environment shows required reviewer `yuckyou1`, `can_admins_bypass: false`, `prevent_self_review: false` for the approved solo-maintainer policy, and exact Tag rules for `v0.1.0` and `v0.2.0`. The owner must add exactly `v0.3.0` before publication. The public PyPI v0.2.0 attestation identifies `yuckyou1/PortSweep`, `publish.yml`, and `pypi`. The active registered publisher is a separate owner-side verification. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) · [PyPI Trusted Publishers](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
+
+## Performance
+
+Alternating Phase F and candidate Windows wheel runs used the same interpreter and host. Median results in milliseconds were 715 / 557 for fresh CLI version startup, 1,045 / 1,029 for the default scan, 838 / 861 for system JSON, 3,062 / 2,614 for quick diagnostics, and 14,056 / 12,015 for deep diagnostics. Startup had eight trials per version, scan, system and quick had five, and deep had three. The application source is identical. Workstation load and Docker coverage varied, so these timings describe the run and establish no speedup. Candidate quick diagnostics still exceeded the approximate two-second target. Four synthetic ConPTY sessions observed navigation key-to-frame times of 2.2–29.2 ms and cancellation of 15.7–49.4 ms.
+
+A separate paired run compared the published v0.2.0 wheel with the candidate on four shared routes. Medians in milliseconds were 257 / 292 for version startup, 474 / 484 for default scan, 569 / 566 for project JSON, and 555 / 551 for legacy Docker JSON. This run had eight startup trials and five trials per other route for each version. These local samples include startup and source collection.
+
+## Stability evidence
+
+The Windows workload revisits all eight dashboard views, resizes from 80×24 to 200×60, exercises pause and refresh, requests Docker storage and deep diagnostics, and cancels in-flight work. It includes 5,000 synthetic bindings every third cycle. The acceptance directory records resource peaks and trajectories, observation cache limits, collection and thread counts, children, handles, SQLite counts, temporary files, and shutdown. The first run captured 46 uninterrupted minutes before a 74-minute sample gap. Its post-gap completion is excluded from continuous-hour evidence. The rerun uses an independent Windows awake-time counter and checks for sample gaps. Terminal exit and restoration are exercised separately in repeated ConPTY and PTY sessions.
+
+A separate five-minute SQLite run used a disposable database and real reads and writes. It completed 143 cycles, bounded the visible history to 500 rows, and closed all 288 connections it opened. The synthetic stability workload and installed-package validation never require a user's history or a host Docker socket in the test container.
 
 ## Demonstration and acceptance
 
@@ -35,6 +60,6 @@ Use the [standalone Windows Terminal checklist](OWNER_UAT.md) with the exact ver
 | Stable source and distribution | Separate approval to change to `0.3.0`. Rebuild, audit, test, and verify hosted CI for the exact stable source, then request main promotion and rerun on main. |
 | Protected publication | Owner must verify the publisher and add the exact `v0.3.0` tag rule, approve the source and stable artifact hashes and explicitly review the pending deployment. |
 | Platform limits | Native Linux termination and daemon behavior, fresh macOS runtime evidence, Windows-container Engine metrics, and active VHDX attribution retain their documented limitations. macOS capacity remains unsupported. |
-| Performance | The Phase F paired quick-diagnostics median exceeded two seconds during Docker lifecycle timeout conditions. The underlying source remains bounded and coverage is visible. |
+| Performance | The candidate quick-diagnostics median was 2.61 seconds on the measured Windows Docker workload. Review the missed two-second target at acceptance. Source deadlines and explicit partial coverage remain in place. |
 
 Stable promotion and public release are both **NO-GO** at the candidate owner acceptance checkpoint. [Platform matrix](PLATFORM_CAPABILITIES.md) · [Release runbook](RELEASE_RUNBOOK.md)
