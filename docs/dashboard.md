@@ -1,6 +1,6 @@
 # Interactive dashboard
 
-Install the optional dashboard in the same environment as PortSweep. PyPI v0.2.0 uses the earlier dashboard. The views and shortcuts on this page describe the `0.3.0rc2` candidate.
+Install the optional dashboard in the same environment as PortSweep. The views and shortcuts on this page describe v0.3.0. Use the local v0.3.0 wheel while PyPI serves v0.2.0.
 
 ```console
 python -m pip install ".[tui]"

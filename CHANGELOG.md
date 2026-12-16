@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — release candidate 0.3.0rc2
+## 0.3.0
 
 - **Dashboard visual refinement.** Give host utilization and diagnostic warnings priority on Overview. Show responsive utilization bars and recent measured CPU and memory trends. Keep key hints visible as the terminal resizes, and align numerical table columns.
 

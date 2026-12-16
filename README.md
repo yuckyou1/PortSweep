@@ -26,7 +26,7 @@ An occupied port tells you where to start. PortSweep shows the listener's verifi
 
 ## Install
 
-**PyPI currently serves v0.2.0.** This branch documents the local v0.3.0 release candidate, `0.3.0rc2`. The resource and diagnostic commands below require the candidate.
+**PyPI currently serves v0.2.0.** This checkout documents v0.3.0. Use the local v0.3.0 wheel below for the resource and diagnostic commands.
 
 On a supported Python 3.11–3.14 environment, install the published CLI or its dashboard extra.
 
@@ -35,10 +35,10 @@ pip install portsweep
 pip install "portsweep[tui]"
 ```
 
-For the candidate, use its reviewed local wheel. Append `[tui]` inside the quotes for the dashboard.
+For v0.3.0 before publication, use the reviewed local wheel. Append `[tui]` inside the quotes for the dashboard.
 
 ```console
-python -m pip install "./portsweep-0.3.0rc2-py3-none-any.whl[tui]"
+python -m pip install "./portsweep-0.3.0-py3-none-any.whl[tui]"
 portsweep --version
 ```
 
