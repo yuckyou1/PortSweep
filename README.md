@@ -20,13 +20,13 @@ See what owns your development ports, connect running services to projects, and 
   </picture>
 </a>
 
-The walkthrough runs the actual dashboard with synthetic workstation data and signals disabled. [Dashboard gallery and keyboard guide](docs/dashboard.md)
+The walkthrough shows the RC1 dashboard with synthetic workstation data and signals disabled. [Dashboard gallery and keyboard guide](docs/dashboard.md)
 
 An occupied port tells you where to start. PortSweep shows the listener's verified owner when the OS exposes it, adds project and Docker evidence, and lets you inspect the impact before authorizing a supported process action.
 
 ## Install
 
-**PyPI currently serves v0.2.0.** This branch documents the local v0.3.0 release candidate, `0.3.0rc1`. The resource and diagnostic commands below require the candidate.
+**PyPI currently serves v0.2.0.** This branch documents the local v0.3.0 release candidate, `0.3.0rc2`. The resource and diagnostic commands below require the candidate.
 
 On a supported Python 3.11–3.14 environment, install the published CLI or its dashboard extra.
 
@@ -38,7 +38,7 @@ pip install "portsweep[tui]"
 For the candidate, use its reviewed local wheel. Append `[tui]` inside the quotes for the dashboard.
 
 ```console
-python -m pip install "./portsweep-0.3.0rc1-py3-none-any.whl[tui]"
+python -m pip install "./portsweep-0.3.0rc2-py3-none-any.whl[tui]"
 portsweep --version
 ```
 

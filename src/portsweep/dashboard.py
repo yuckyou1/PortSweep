@@ -40,6 +40,81 @@ VIEWS = ui.VIEWS
 PAGE = 100
 SIDEBAR_AT = 110
 SIDEBAR_WIDTH = 34
+NUMERIC_COLUMNS = {
+    "Available",
+    "Bindings",
+    "Containers",
+    "Count",
+    "CPU",
+    "Known RSS",
+    "Measured",
+    "Owners",
+    "PID",
+    "Ports",
+    "Reclaimable",
+    "Reported",
+    "Restart",
+    "Restarts",
+    "RSS",
+    "Running",
+    "Samples",
+    "TCP/UDP",
+    "Used",
+}
+CONTEXT_KEYS = {
+    ui.OVERVIEW: (("1", "Network"), ("7", "Diagnostics")),
+    ui.NETWORK: (
+        ("/", "Search"),
+        ("Enter", "Inspect"),
+        ("f", "Filter"),
+        ("k", "Impact"),
+        ("g", "Group"),
+        ("u", "Unresolved"),
+        ("a", "Port"),
+        ("s", "Sort"),
+    ),
+    ui.PROJECTS: (
+        ("/", "Search"),
+        ("Enter", "Inspect"),
+        ("m", "Resources"),
+        ("s", "Sort"),
+    ),
+    ui.DOCKER: (
+        ("g", "View"),
+        ("Enter", "Inspect"),
+        ("m", "Sample"),
+        ("x", "Cancel"),
+        ("/", "Search"),
+    ),
+    ui.PROCESSES: (
+        ("/", "Search"),
+        ("Enter", "Inspect"),
+        ("g", "Group"),
+        ("m", "Private memory"),
+        ("s", "Sort"),
+    ),
+    ui.STORAGE: (
+        ("d", "Docker storage"),
+        ("Enter", "Inspect"),
+        ("m", "WSL disk"),
+        ("x", "Cancel"),
+    ),
+    ui.DIAGNOSTICS: (
+        ("d", "Deep"),
+        ("x", "Cancel"),
+        ("Enter", "Inspect"),
+        ("f", "Severity"),
+        ("g", "Category"),
+        ("/", "Search"),
+    ),
+    ui.CHANGES: (
+        ("b", "Baseline"),
+        ("c", "Current"),
+        ("t", "Saved"),
+        ("g", "History"),
+        ("n", "Snapshot"),
+    ),
+}
 HELP = """0 Overview   1 Network   2 Projects   3 Docker   4 Changes
 5 Storage    6 Processes   7 Diagnostics
 Up/Down, PgUp/PgDn    Browse rows
@@ -65,8 +140,8 @@ Scheduled refresh covers Network and Overview while those views are active."""
 
 CSS = """
 Screen { background: $background; color: $text; }
-#heading { height: 1; padding: 0 1; color: $primary; background: $surface; }
-#refresh-state, #summary, #notice, #keys, #page, #controls { padding: 0 1; height: auto; max-height: 2; }
+#heading { height: 1; padding: 0 1; color: $primary; }
+#refresh-state, #summary, #notice, #page, #controls { padding: 0 1; height: auto; max-height: 2; }
 #refresh-state, #page, #controls { color: $text-muted; }
 #summary { text-style: bold; }
 #notice { color: $warning; }
@@ -74,6 +149,7 @@ Screen { background: $background; color: $text; }
 #nav Button { min-width: 0; width: auto; padding: 0; height: 1; border: none; background: $surface; }
 #nav Button.active { background: $surface; color: $primary; text-style: bold underline; }
 #nav Button:focus { text-style: reverse bold; }
+.compact-nav #nav { layout: grid; grid-size: 4 2; grid-columns: 1fr; grid-rows: 1; height: 2; }
 #search { height: 1; margin: 0 1; padding: 0 1; border: none; background: $surface; }
 #search:focus { border: none; background: $panel; color: $primary; text-style: underline; }
 #body { height: 1fr; margin: 0 1; }
@@ -85,7 +161,7 @@ DataTable > .datatable--cursor { background: $panel; color: $text; text-style: b
 #context { width: 34; height: 1fr; border-left: solid $surface; padding: 0 1; scrollbar-size: 1 1; }
 .narrow #body { layout: vertical; }
 .narrow #context { width: 1fr; height: 5; border-left: none; border-top: solid $surface; }
-#keys { background: $surface; color: $text; }
+#keys { dock: bottom; height: 1; padding: 0 1; background: $surface; color: $text; }
 Dialog { align: center middle; background: $background 75%; }
 .sheet { width: 76; max-width: 96%; height: 90%; max-height: 28; background: $surface; border: solid $primary; padding: 0 1; }
 .sheet-title { height: auto; color: $primary; text-style: bold; margin-bottom: 1; }
@@ -255,7 +331,6 @@ class Dashboard(Workspace, App):
         yield Static(
             Text.assemble(
                 ("PortSweep", "bold"),
-                ("  /  WORKSTATION", ""),
                 (f"  {self.release}", "dim"),
             ),
             id="heading",
@@ -284,6 +359,7 @@ class Dashboard(Workspace, App):
         return self.screen_stack[0].query_one(selector, widget_type)
 
     def on_mount(self):
+        self.widget("#notice").display = False
         self.paint()
         self.focus_view()
         self.request_inventory()
@@ -355,7 +431,9 @@ class Dashboard(Workspace, App):
 
     def set_notice(self, text):
         self.notice = text
-        self.widget("#notice").update(literal(text))
+        notice = self.widget("#notice")
+        notice.display = bool(text)
+        notice.update(literal(text))
 
     def start_job(self, name, call, apply):
         lane = "authorized" if name in ("action", "save") else name
@@ -525,10 +603,10 @@ class Dashboard(Workspace, App):
             host = self.sources["host"]
             parts = [
                 platform,
-                "Paused" if self.paused else f"Network every {self.interval}s",
-                f"Host {host.describe(12)}",
-                f"Network {self.network_state()}",
+                "Refresh paused" if self.paused else f"Refresh every {self.interval}s",
             ]
+            if not host.fresh(ui.FRESHNESS["host"]):
+                parts.append(f"Host {host.describe(ui.FRESHNESS['host'])}")
             self.widget("#overview-content").update(ui.overview(self))
         elif self.active not in (ui.NETWORK, ui.PROJECTS) and not (
             self.active == ui.DOCKER and self.docker_mode == "mappings"
@@ -538,8 +616,9 @@ class Dashboard(Workspace, App):
                 "Automatic refresh paused" if self.paused else "On-demand workspace",
             ]
             if self.active == ui.DIAGNOSTICS:
-                self.widget("#controls").update(self.resource_labels()[0])
+                self.widget("#controls").update(self.resource_status())
         self.widget("#refresh-state").update(literal("  |  ".join(parts)))
+        self.paint_shortcuts()
         summary_widget = self.widget("#summary")
         summary_widget.display = self.active == ui.NETWORK and self.summary is not None
         if self.summary and summary_widget.display:
@@ -704,6 +783,7 @@ class Dashboard(Workspace, App):
                 "Preview cancelled. Finish searching before requesting impact."
             )
         self.widget("#search", Input).focus()
+        self.paint_shortcuts()
 
     def on_input_changed(self, event: Input.Changed):
         if event.input.id == "search":
@@ -718,6 +798,7 @@ class Dashboard(Workspace, App):
     def on_input_submitted(self, event: Input.Submitted):
         if event.input.id == "search":
             self.widget("#table", DataTable).focus()
+            self.paint_shortcuts()
 
     def action_options(self, section):
         if self.active != ui.NETWORK:
@@ -748,6 +829,7 @@ class Dashboard(Workspace, App):
             self.invalidate_preview("Preview cancelled. No termination attempted.")
         if isinstance(self.focused, Input):
             self.widget("#table", DataTable).focus()
+            self.paint_shortcuts()
         elif self.active == 3 and self.result is not None:
             self.action_snapshot_list()
 
@@ -1282,21 +1364,23 @@ class Dashboard(Workspace, App):
             return
         self.paint_status()
         table = self.widget("#table", DataTable)
-        self.screen_stack[0].set_class(self.size.width < SIDEBAR_AT, "narrow")
         width = self.size.width
+        screen = self.screen_stack[0]
+        screen.set_class(width < SIDEBAR_AT, "narrow")
+        compact_nav = width < 76
+        screen.set_class(compact_nav, "compact-nav")
         for key, index, title, short in ui.NAVIGATION:
             button = self.widget(f"#view-{index}", Button)
             button.set_class(index == self.active, "active")
-            label = f"{key} {title if width >= 106 else short}" if width >= 72 else key
+            label = f"{key} {title if width >= 106 or 60 <= width < 76 else short}"
             if str(button.label) != label:
                 button.label = label
-            button.styles.width = len(label) + 2
+            button.styles.width = "1fr" if compact_nav else len(label) + 2
         is_overview = self.active == ui.OVERVIEW
         self.widget("#search", Input).display = not is_overview
         self.widget("#body", Horizontal).display = not is_overview
         self.widget("#overview", VerticalScroll).display = is_overview
         if is_overview:
-            self.widget("#page").update("")
             self.paint_controls(0, 0)
             return
         self.entries = self.projection()
@@ -1319,7 +1403,7 @@ class Dashboard(Workspace, App):
         self.page = min(self.page, max(0, (len(self.entries) - 1) // PAGE))
         first = self.page * PAGE
         rows = self.entries[first : first + PAGE]
-        columns = self.table_columns(width)
+        columns = self.fit_columns(self.table_columns(width), width)
         keys = tuple((self.active, key) for key, _ in rows)
         values = tuple(self.table_cells(item, columns) for _, item in rows)
 
@@ -1334,15 +1418,22 @@ class Dashboard(Workspace, App):
                 result.stylize(
                     "bold" if self.no_color else f"bold {self.current_theme.warning}"
                 )
-            result.truncate(columns[column][1], overflow="ellipsis")
+            title, size = columns[column]
+            result.truncate(size, overflow="ellipsis")
+            if title in NUMERIC_COLUMNS:
+                result.pad_left(size - result.cell_len)
             return result
 
         with table.prevent(DataTable.RowHighlighted, DataTable.RowSelected):
             if keys != self.painted or columns != self.columns:
                 table.clear(columns=columns != self.columns)
                 if columns != self.columns:
-                    for index, (title, width) in enumerate(columns):
-                        table.add_column(title, width=width, key=str(index))
+                    for index, (title, size) in enumerate(columns):
+                        label = Text(title)
+                        label.truncate(size, overflow="ellipsis")
+                        if title in NUMERIC_COLUMNS:
+                            label.pad_left(size - label.cell_len)
+                        table.add_column(label, width=size, key=str(index))
                 self.table_revision = getattr(self, "table_revision", 0) + 1
                 self.page_keys = {}
                 for index, ((key, _), cells) in enumerate(
@@ -1372,9 +1463,52 @@ class Dashboard(Workspace, App):
         self.paint_controls(first, len(rows))
         self.paint_details()
 
+    @staticmethod
+    def fit_columns(columns, width):
+        available = width - 3 - (SIDEBAR_WIDTH if width >= SIDEBAR_AT else 0)
+        sizes = [size for _, size in columns]
+        overflow = sum(sizes) + 2 * len(sizes) - available
+        minimum = min(6, max(1, available // len(sizes) - 2))
+        while overflow > 0 and max(sizes) > minimum:
+            widest = max(range(len(sizes)), key=sizes.__getitem__)
+            sizes[widest] -= 1
+            overflow -= 1
+        return tuple(
+            (title, size) for (title, _), size in zip(columns, sizes, strict=True)
+        )
+
+    def paint_shortcuts(self):
+        contextual = CONTEXT_KEYS[self.active]
+        if self.active == ui.CHANGES:
+            if self.history_mode:
+                contextual = (("g", "Snapshots"), ("/", "Search"), ("Enter", "Inspect"))
+            elif self.result:
+                contextual = (
+                    ("l", "Snapshots"),
+                    ("Enter", "Evidence"),
+                    ("n", "Snapshot"),
+                )
+        if isinstance(self.focused, Input):
+            contextual = ()
+            common = (("Enter", "Apply"), ("Esc", "Back"))
+        else:
+            common = (
+                ("r", "Quick" if self.active == ui.DIAGNOSTICS else "Refresh"),
+                ("p", "Resume" if self.paused else "Pause"),
+                ("?", "Help"),
+                ("q", "Quit"),
+            )
+            if self.size.width < 38:
+                common = common[2:] + common[:2]
+        accent = "" if self.no_color else self.current_theme.primary
+        footer = self.widget("#keys")
+        line = ui.shortcut_line(max(0, self.size.width - 2), common, contextual, accent)
+        if footer.content != line:
+            footer.update(line)
+
     def paint_controls(self, first, count):
         if self.active == ui.OVERVIEW or self.is_resource_table():
-            controls, keys = self.resource_labels()
+            controls = self.resource_status()
         elif self.active == 0:
             sort = self.filters.sort.replace("memory", "known RSS")
             parts = [
@@ -1392,9 +1526,6 @@ class Dashboard(Workspace, App):
             if self.network_bindings:
                 parts.append("Individual bindings")
             controls = "  |  ".join(parts)
-            keys = "/ Search  u Unresolved  Enter Inspect  k Impact  p Pause  ? Help  q Quit"
-            if self.size.width >= 120:
-                keys = "/ Search  s Sort  f Filter  g Group  Enter Inspect  k Impact  a Port  r Refresh  p Pause  ? Help"
         elif self.active in (1, 2):
             acquired = self.context_times.get(self.active)
             controls = (
@@ -1402,11 +1533,6 @@ class Dashboard(Workspace, App):
                 if acquired
                 else "Local context on demand"
             )
-            keys = "1 Processes  2 Projects  3 Docker  4 Changes  Enter Details  r Refresh  ? Help  q Quit"
-            if self.active == ui.DOCKER:
-                keys = "g Lifecycle  / Search  Enter Details  r Refresh  ? Help"
-            else:
-                keys = "m Project resources  / Search  s Sort  Enter Details  r Refresh  ? Help"
         else:
             baseline = (
                 self.baseline.name if self.baseline else "choose a saved capture with b"
@@ -1420,14 +1546,11 @@ class Dashboard(Workspace, App):
                     controls = "Incompatible comparison · " + " ".join(
                         comparison.coverage.limitations
                     )
-                keys = (
-                    "l Snapshot list  Enter Evidence  n Save snapshot  ? Help  q Quit"
-                )
             else:
                 controls = f"Baseline  {baseline}"
-                keys = "b Baseline  c Current  t Saved  n Add snapshot  g Recorded history  r Refresh  ? Help"
-        self.widget("#controls").update(literal(controls))
-        self.widget("#keys").update(keys)
+        controls_widget = self.widget("#controls")
+        controls_widget.display = bool(controls)
+        controls_widget.update(literal(controls))
         listing = (
             ""
             if self.active == ui.OVERVIEW
@@ -1437,7 +1560,9 @@ class Dashboard(Workspace, App):
                 else "No rows in this view"
             )
         )
-        self.widget("#page").update(listing)
+        page = self.widget("#page")
+        page.display = bool(listing)
+        page.update(listing)
 
     def paint_details(self):
         details = self.widget("#details")

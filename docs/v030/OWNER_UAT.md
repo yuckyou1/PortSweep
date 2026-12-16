@@ -1,6 +1,6 @@
 # Standalone Windows Terminal acceptance
 
-Owner acceptance for `0.3.0rc1` is pending. Use standalone Windows Terminal as a regular user, from the reviewed checkout. Compare the candidate in `reports/v030-phase-g/candidate.json`, the wheel and `SHA256SUMS` with the handoff. These commands install the reviewed wheel from the local cache.
+The owner launched `0.3.0rc1` in standalone Windows Terminal and requested visual refinements. The instructions on this page reproduce the RC1 session. Use the [RC2 checklist](RC2_VISUAL_UAT.md) to review the current candidate. For RC1, compare `reports/v030-phase-g/candidate.json`, the wheel and `SHA256SUMS` with the historical handoff.
 
 ```powershell
 $wheel = (Resolve-Path 'reports/v030-phase-g/dist/portsweep-0.3.0rc1-py3-none-any.whl').Path

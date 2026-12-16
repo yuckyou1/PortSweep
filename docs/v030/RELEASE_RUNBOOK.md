@@ -4,13 +4,13 @@ This runbook stages a locally reviewed candidate, a separately approved stable b
 
 ## Candidate approval and hosted CI
 
-1. Compare the local candidate commit, wheel and source archive with the release handoff. Complete [standalone Windows Terminal UAT](OWNER_UAT.md).
+1. Compare the local candidate commit, wheel and source archive with the release handoff. Complete [RC2 visual acceptance in standalone Windows Terminal](RC2_VISUAL_UAT.md).
 2. Obtain explicit owner approval to push the candidate branch and run hosted CI. The push triggers CI. The expected matrix is 12 core jobs, 12 dashboard jobs, dependency audit, and secret scan.
 3. Confirm the remote result has the full candidate SHA, `event=push`, branch `develop/v0.3.0`, and a successful conclusion. Review skips and job summaries. Work through failures on development and ask for acceptance again if source changes.
 
 ```powershell
 $Repo = 'yuckyou1/PortSweep'
-$Candidate = (Get-Content -Raw reports/v030-phase-g/candidate.json | ConvertFrom-Json).commit
+$Candidate = (Get-Content -Raw reports/v030-rc2/candidate.json | ConvertFrom-Json).commit
 if ((git rev-parse refs/heads/develop/v0.3.0) -ne $Candidate) { throw 'Candidate branch moved' }
 git push origin refs/heads/develop/v0.3.0:refs/heads/develop/v0.3.0
 gh run list --repo $Repo --workflow ci.yml --branch develop/v0.3.0 --commit $Candidate --event push --json databaseId,headSha,status,conclusion,url
@@ -29,7 +29,7 @@ Confirm the full expected SHA, branch, push event, successful conclusion, and 26
 
 ## Stable source and main verification
 
-1. Obtain permission to promote the accepted candidate. On development, change the metadata version in `pyproject.toml` from `0.3.0rc1` to `0.3.0`, update the changelog heading, and review the install copy. Until the package is public, pin local install examples to the appropriate file and keep the published-channel statement accurate. Commit the exact stable source.
+1. Obtain permission to promote the accepted candidate. On development, change the metadata version in `pyproject.toml` from `0.3.0rc2` to `0.3.0`, update the changelog heading, and review the install copy. Until the package is public, pin local install examples to the appropriate file and keep the published-channel statement accurate. Commit the exact stable source.
 2. Build twice from a clean archive using the same locked build tools and Git commit epoch. Inspect archives, run Gitleaks and the dependency audit, verify wheel and sdist installations and checksums, then run hosted CI on the exact stable development commit after approval. Candidate checksums are specific to the candidate.
 3. Obtain explicit approval to move `main`. Fetch and compare public `main` to the approved baseline. A fast-forward preserves the reviewed SHA. If the remote moved or branch protection requires a different commit, review and validate the actual resulting source and its own artifacts before tagging.
 

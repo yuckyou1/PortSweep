@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "portsweep"
-version = "0.3.0rc1"
+version = "0.3.0rc2"
 description = "A local-first CLI and optional dashboard for development ports, projects, and resources."
 readme = "README.md"
 requires-python = ">=3.11"

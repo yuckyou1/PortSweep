@@ -8,6 +8,7 @@ from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
+from portsweep.diagnose_model import Thresholds
 from portsweep.output import literal, memory
 from portsweep.reports import timestamp
 
@@ -23,14 +24,14 @@ VIEWS = (
     "Diagnostics",
 )
 NAVIGATION = (
-    ("0", OVERVIEW, "Overview", "Home"),
+    ("0", OVERVIEW, "Overview", "Overview"),
     ("1", NETWORK, "Network", "Net"),
-    ("6", PROCESSES, "Processes", "Procs"),
     ("2", PROJECTS, "Projects", "Proj"),
     ("3", DOCKER, "Docker", "Docker"),
-    ("5", STORAGE, "Storage", "Disk"),
-    ("7", DIAGNOSTICS, "Diagnostics", "Diag"),
     ("4", CHANGES, "Changes", "Changes"),
+    ("5", STORAGE, "Storage", "Disk"),
+    ("6", PROCESSES, "Processes", "Procs"),
+    ("7", DIAGNOSTICS, "Diagnostics", "Diag"),
 )
 PROCESS_MODES = ("application", "tree", "project", "process")
 DOCKER_MODES = ("lifecycle", "compose", "mappings")
@@ -77,27 +78,114 @@ def _scope_status(section):
     )
 
 
-def _bar(used):
+def _bar(used, width, color):
     if used is None:
-        return "—"
-    level = min(10, max(0, round(used / 10)))
-    return "━" * level + "─" * (10 - level)
+        return Text("—", style="dim")
+    level = min(width, max(0, round(used / 100 * width)))
+    bar = Text("━" * level, style=color)
+    bar.append("─" * (width - level), style="dim")
+    return bar
 
 
-def sparkline(samples):
-    if len(samples) < 2:
-        return "Waiting for samples"
+def sparkline(samples, width):
     blocks = "▁▂▃▄▅▆▇█"
-    return "".join(blocks[min(7, max(0, int(value * 7 / 100)))] for value in samples)
+    values = tuple(samples)[-width:]
+    return "".join(blocks[min(7, max(0, round(value * 7 / 100)))] for value in values)
 
 
-def _tile(title, headline, detail, indicator="", *, accent=""):
-    label = Text(title, style="bold")
-    label.append("\n" + headline, style=f"bold {accent}" if accent else "bold")
-    label.append("\n" + detail)
-    if indicator:
-        label.append("\n" + indicator, style="dim")
-    return label
+def _metric(title, used, status, detail, width, accent, warning, alert, samples=None):
+    color = warning if alert else accent
+    reading = Text(title, style="bold")
+    reading.append("\n")
+    value = percent(used)
+    reading.append(value, style=f"bold {color}".strip())
+    caption = Text("  " + status, style="dim")
+    caption.truncate(width - len(value), overflow="ellipsis")
+    reading.append_text(caption)
+    rows = [reading, _bar(used, width, color), Text(detail, style="dim")]
+    if samples is not None:
+        recent = Text("Recent ", style="dim")
+        if len(samples) < 2:
+            recent.append(
+                "waiting for samples" if width >= 26 else "waiting", style="dim"
+            )
+        else:
+            recent.append(sparkline(samples, max(2, width - 7)), style=accent)
+        rows.append(recent)
+    return Group(*rows)
+
+
+def _grid(items, columns):
+    grid = Table.grid(expand=True, padding=(0, 1), collapse_padding=False)
+    for _ in range(columns):
+        grid.add_column(ratio=1)
+    for start in range(0, len(items), columns):
+        grid.add_row(*items[start : start + columns])
+    return grid
+
+
+def _findings(source, limit, warning):
+    title = Text("Diagnostics", style="bold")
+    title.append(f"  {source.describe(FRESHNESS['diagnostics'])}", style="dim")
+    if source.value is None:
+        return [
+            title,
+            Text("7 Diagnostics   r Quick check   d Deep check", style="dim"),
+        ]
+    mode, _, findings = source.value
+    alerts = [row for row in findings if row.rule.severity == "warning"]
+    severity = f"{len(alerts)} warning{'s' if len(alerts) != 1 else ''}"
+    title = Text.assemble(
+        ("Diagnostics  ", "bold"),
+        (severity, f"bold {warning}".strip() if alerts else ""),
+        (f" · {len(findings)} findings · {mode.title()}", "dim"),
+    )
+    rows = [title]
+    if not source.fresh(FRESHNESS["diagnostics"]):
+        rows.append(Text(source.describe(FRESHNESS["diagnostics"]), style="dim"))
+    if not findings:
+        return [
+            *rows,
+            Text("No findings in the retained diagnostic coverage.", style="dim"),
+        ]
+    ordered = alerts + [row for row in findings if row.rule.severity != "warning"]
+    for finding in ordered[:limit]:
+        is_warning = finding.rule.severity == "warning"
+        rows.append(
+            Text.assemble(
+                (
+                    "WARN" if is_warning else "INFO",
+                    f"bold {warning}".strip() if is_warning else "bold",
+                ),
+                "  ",
+                (literal(finding.rule.title), "bold" if is_warning else ""),
+            )
+        )
+    if len(ordered) > limit:
+        rows.append(Text(f"7 Diagnostics   {len(ordered) - limit} more", style="dim"))
+    return rows
+
+
+def _activity(title, detail, status):
+    return Text.assemble((title + "\n", "bold"), detail, ("\n" + status, "dim"))
+
+
+def shortcut_line(width, common, contextual, accent):
+    def entries(actions, available):
+        line = Text(no_wrap=True, overflow="crop")
+        for key, label in actions:
+            gap = "  " if line else ""
+            if line.cell_len + len(gap + key + label) + 1 <= available:
+                line.append(gap)
+                line.append(key, style=f"bold {accent}".strip())
+                line.append(" " + label)
+        return line
+
+    right = entries(common, width)
+    left = entries(contextual, width - right.cell_len - 2)
+    left.append(" " * max(0, width - left.cell_len - right.cell_len))
+    left.append_text(right)
+    return left
 
 
 def overview(app):
@@ -114,40 +202,82 @@ def overview(app):
     mem_usage = physical.get("used_percent")
     disk_usage = disk.get("used_percent")
     accent = "" if app.no_color else app.current_theme.primary
+    warning = "" if app.no_color else app.current_theme.warning
+    fresh = host_source.fresh(FRESHNESS["host"])
+    thresholds = Thresholds()
+    width = app.size.width - 5
+    columns = 3 if width >= 51 else 1
+    metric_width = max(10, (width - 2 * (columns - 1)) // columns)
+    findings_limit = min(5, max(1, (app.size.height - 16) // 4))
 
-    def host_label(section):
-        if host and not host_source.fresh(FRESHNESS["host"]):
+    def host_label(section, alert, warning_label):
+        if host and not fresh:
             return "Refreshing" if host_source.state == "refreshing" else "Stale"
-        return (
-            host_source.describe(FRESHNESS["host"])
-            if not host
-            else _scope_status(section)
-        )
+        if not host:
+            return host_source.describe(FRESHNESS["host"])
+        return warning_label if alert else _scope_status(section)
 
-    grid = Table.grid(expand=True, padding=(0, 2))
-    for _ in range(3):
-        grid.add_column(ratio=1)
-    grid.add_row(
-        _tile(
-            "HOST CPU",
-            percent(cpu_value),
-            host_label(cpu),
-            sparkline(app.samples["cpu"]),
-            accent=accent,
+    def capacity_detail(available, total):
+        if available is None:
+            return "Available unknown"
+        if metric_width < 22:
+            return f"Avail {memory(available)}"
+        detail = f"{memory(available)} available"
+        if total is not None and metric_width >= 38:
+            detail += f" / {memory(total)} total"
+        return detail
+
+    cpu_alert = (
+        fresh and cpu_value is not None and cpu_value >= thresholds.cpu_used_percent
+    )
+    available = physical.get("available_bytes")
+    total = physical.get("total_bytes")
+    memory_alert = (
+        fresh
+        and available is not None
+        and total
+        and (100 * available <= thresholds.memory_available_percent * total)
+    )
+    disk_alert = (
+        fresh and disk_usage is not None and disk_usage >= thresholds.disk_used_percent
+    )
+    seconds = (cpu.data or {}).get("sample_seconds") if cpu else None
+    metrics = (
+        _metric(
+            "CPU",
+            cpu_value,
+            host_label(cpu, cpu_alert, "High sample"),
+            "Host utilization" if seconds is None else f"{seconds:g}s host sample",
+            metric_width,
+            accent,
+            warning,
+            cpu_alert,
+            app.samples["cpu"],
         ),
-        _tile(
-            "PHYSICAL MEMORY",
-            percent(mem_usage),
-            host_label(memory_section),
-            f"{memory(physical.get('available_bytes'))} available\n{memory(physical.get('used_bytes'))} used",
-            accent=accent,
+        _metric(
+            "MEMORY",
+            mem_usage,
+            host_label(
+                memory_section,
+                memory_alert,
+                "Low avail" if metric_width < 21 else "Low available",
+            ),
+            capacity_detail(available, total),
+            metric_width,
+            accent,
+            warning,
+            memory_alert,
+            app.samples["memory"],
         ),
-        _tile(
-            "LOCAL FILESYSTEM",
-            percent(disk_usage),
-            host_label(fs),
-            f"{_bar(disk_usage)}\n{memory(disk.get('available_bytes'))} available",
-            accent=accent,
+        _metric(
+            "FILESYSTEM",
+            disk_usage,
+            host_label(fs, disk_alert, "Near capacity"),
+            capacity_detail(disk.get("available_bytes"), disk.get("total_bytes")),
+            metric_width,
+            accent,
+            warning,
+            disk_alert,
         ),
     )
     summary = app.summary
@@ -155,69 +285,45 @@ def overview(app):
     developer = app.sources["developer"]
     dev = developer.value
     counts = lifecycle.value.counts if lifecycle.value else {}
-    grid.add_row(Text(""), Text(""), Text(""))
-    grid.add_row(
-        _tile(
-            "NETWORK",
-            f"{summary.observed} bindings" if summary else "Waiting for inventory",
-            f"{summary.verified} verified owners\n{summary.unresolved} unresolved"
+    activity = (
+        _activity(
+            "Network",
+            f"{summary.observed} bindings · {summary.verified} verified"
             if summary
-            else "Passive local sockets",
-            app.network_state(),
-            accent=accent,
+            else "Waiting for inventory",
+            f"{summary.unresolved} unresolved · {app.network_state()}"
+            if summary and summary.unresolved
+            else app.network_state(),
         ),
-        _tile(
-            "DEVELOPMENT",
+        _activity(
+            "Development",
             f"{len({key for key, _ in dev.matches})} listener owners"
             if dev
-            else "On demand",
-            developer.describe(FRESHNESS["developer"])
-            if dev
-            else "Network: f for development evidence",
-            accent=accent,
+            else "Network  f Filter",
+            developer.describe(FRESHNESS["developer"]),
         ),
-        _tile(
-            "DOCKER",
-            f"{sum(counts.values())} containers"
-            if lifecycle.value
-            else lifecycle.describe(30),
-            f"{counts.get('running', 0)} running · {counts.get('restarting', 0)} restarting"
+        _activity(
+            "Docker",
+            f"{sum(counts.values())} containers · {counts.get('running', 0)} running"
             if lifecycle.value
             else "Local daemon inventory",
-            lifecycle.describe(FRESHNESS["lifecycle"]) if lifecycle.value else "",
-            accent=accent,
-        ),
-    )
-    diagnostics = app.sources["diagnostics"]
-    title = Text("DIAGNOSTICS", style="bold")
-    title.append(f"  {diagnostics.describe(FRESHNESS['diagnostics'])}", style="dim")
-    lines = [title]
-    if diagnostics.value:
-        mode, _, findings = diagnostics.value
-        lines.append(
-            Text(
-                f"{mode.title()} · {sum(row.rule.severity == 'warning' for row in findings)} warnings · {len(findings)} findings"
-            )
-        )
-        for finding in findings[:3]:
-            color = (
-                app.current_theme.warning
-                if finding.rule.severity == "warning" and not app.no_color
+            (
+                f"{counts['restarting']} restarting · "
+                if counts.get("restarting")
                 else ""
             )
-            lines.append(
-                Text.assemble(
-                    (finding.rule.severity.upper(), f"bold {color}".strip()),
-                    f"  {finding.rule.title}",
-                )
-            )
-        if not findings:
-            lines.append(Text("No findings in the retained diagnostic coverage."))
-    else:
-        lines.append(
-            Text("7 Diagnostics  /  r Quick check  /  d Deep check", style="dim")
-        )
-    return Group(grid, Text(""), *lines)
+            + lifecycle.describe(FRESHNESS["lifecycle"]),
+        ),
+    )
+    findings = _findings(app.sources["diagnostics"], findings_limit, warning)
+    return Group(
+        Text("Host resources", style="bold"),
+        _grid(metrics, columns),
+        Text(""),
+        *findings,
+        Text(""),
+        _grid(activity, columns),
+    )
 
 
 def process_rows(source, projects, mode, developer, *, show_private):

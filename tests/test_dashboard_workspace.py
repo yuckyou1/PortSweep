@@ -8,6 +8,7 @@ import pytest
 
 pytest.importorskip("textual")
 
+from rich.console import Console
 from test_dashboard import until
 from textual.widgets import DataTable, Input
 
@@ -91,16 +92,25 @@ def test_eight_views_resize_keyboard_and_optional_collectors(demo):
                 == app.sources["docker-storage"].state
                 == "idle"
             )
-            for width, height in ((80, 24), (100, 30), (120, 40), (160, 50), (200, 60)):
+            for width, height in (
+                (60, 20),
+                (80, 24),
+                (100, 30),
+                (120, 40),
+                (160, 50),
+                (200, 60),
+            ):
                 await pilot.resize_terminal(width, height)
                 await pilot.pause()
                 assert all(
                     button.region.right <= width for button in app.query("#nav Button")
                 )
                 nav = app.query_one(f"#view-{OVERVIEW}")
-                assert nav.label.plain == ("0 Overview" if width >= 106 else "0 Home")
+                assert nav.label.plain == "0 Overview"
                 assert nav.content_size.width >= len(nav.label.plain)
                 assert app.active == OVERVIEW
+                assert app.widget("#keys").region.bottom == height
+                assert "? Help" in app.widget("#keys").content.plain
             await pilot.press("1", "g")
             assert app.active == NETWORK and app.network_bindings
             assert all(app.is_binding_key(key) for key, _ in app.entries)
@@ -156,6 +166,73 @@ def test_eight_views_resize_keyboard_and_optional_collectors(demo):
             await pilot.pause()
             assert app.widget("#table", DataTable).max_scroll_x == 0
             assert app.widget("#search", Input).region.height == 1
+
+    asyncio.run(run())
+
+
+def test_overview_draws_only_collected_trends_and_labels_warnings(demo, monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    collect = dashboard_resources.collect_host
+    values = iter((35, 95))
+
+    def host(budget, *, gate=None):
+        result = collect(budget, gate=gate)
+        sections = result.data.sections.copy()
+        used = next(values)
+        for section, data in (
+            ("cpu", {"used_percent": used, "sample_seconds": 0.2}),
+            (
+                "memory",
+                {
+                    "physical": {
+                        "used_percent": used,
+                        "available_bytes": 100 - used,
+                        "total_bytes": 100,
+                    }
+                },
+            ),
+            ("filesystems", {"volumes": ()}),
+        ):
+            sections[section] = replace(sections[section], data=data)
+        return replace(result, data=replace(result.data, sections=sections))
+
+    monkeypatch.setattr(dashboard_resources, "collect_host", host)
+
+    async def run():
+        app = Dashboard("fixture", interval=120, initial_view=OVERVIEW)
+
+        def render():
+            console = Console(
+                width=100, color_system="truecolor", force_terminal=True, no_color=False
+            )
+            content = app.widget("#overview-content").content
+            return [
+                segment for line in console.render_lines(content) for segment in line
+            ]
+
+        async with app.run_test(size=(105, 30)) as pilot:
+            await until(lambda: len(app.samples["cpu"]) == 1)
+            assert "waiting for samples" in "".join(
+                segment.text for segment in render()
+            )
+            await pilot.press("r")
+            await until(lambda: len(app.samples["cpu"]) == 2)
+            assert list(app.samples["cpu"]) == list(app.samples["memory"]) == [35, 95]
+            segments = render()
+            readable = "".join(segment.text for segment in segments)
+            assert readable.count("▃█") == 2
+            assert "High sample" in readable and "Low available" in readable
+            assert any(
+                segment.text == "95%"
+                and segment.style.color.triplet.hex == app.current_theme.warning
+                for segment in segments
+                if segment.style and segment.style.color
+            )
+            assert "FILESYSTEM" in readable and "—" in readable
+            await pilot.press("p", "1", "/")
+            await until(lambda: "Esc Back" in app.widget("#keys").content.plain)
+            await pilot.press("escape")
+            await until(lambda: "p Resume" in app.widget("#keys").content.plain)
 
     asyncio.run(run())
 

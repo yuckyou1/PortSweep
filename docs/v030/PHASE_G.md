@@ -2,6 +2,8 @@
 
 Phase G prepares the local `0.3.0rc1` candidate on `develop/v0.3.0` from the approved Phase F source `4e133a551d1c65d3bd68431be6d64a005f80ad58`. Review the exact candidate SHA and local SHA-256 values in `reports/v030-phase-g/candidate.json` and `dist/SHA256SUMS` in that report directory. [Phase F security and performance evidence](PHASE_F.md)
 
+This record covers RC1. The subsequent owner-requested refinements use the [RC2 visual acceptance checklist](RC2_VISUAL_UAT.md).
+
 ## Release baseline
 
 - Public `main` is `07f114a8a2310e7f9f0933bb6a9f9d85f3dd0097` and is an ancestor of the accepted Phase F checkpoint. The four maintenance commits already reach the development branch through its earlier integration. The inspected remote has no `develop/v0.3.0` branch and no additional main commits to integrate.

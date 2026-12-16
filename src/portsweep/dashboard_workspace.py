@@ -411,11 +411,11 @@ class Workspace:
         first = max(10, available - 2 - sum(size + 2 for _, size in fields))
         return ((title, min(first, 96)), *fields)
 
-    def resource_labels(self):
+    def resource_status(self):
         s = self.sources
         active = self.active
         if active == ui.OVERVIEW:
-            return "", "r Refresh  p Pause  7 Diagnostics  ? Help  q Quit"
+            return ""
         if active == ui.PROCESSES:
             sample = s["processes"].describe(30)
             project = (
@@ -423,16 +423,12 @@ class Workspace:
                 if self.process_mode == "project"
                 else ""
             )
-            return (
-                f"{self.process_mode.title()} grouping  |  {sample}{project}",
-                "g Group  m Private memory  / Search  s Sort  Enter Inspect  r Refresh",
-            )
+            return f"{self.process_mode.title()} grouping  |  {sample}{project}"
         if active == ui.DOCKER:
             stats = s["container-stats"].describe(15)
             suffix = f"  |  Stats {stats}" if stats != "On demand" else ""
             return (
-                f"{self.docker_mode.title()}  |  {s['lifecycle'].describe(30)}{suffix}",
-                "g View  m Sample  x Cancel  / Search  Enter Inspect  r Refresh",
+                f"{self.docker_mode.title()}  |  {s['lifecycle'].describe(30)}{suffix}"
             )
         if active == ui.STORAGE:
             return (
@@ -442,7 +438,7 @@ class Workspace:
                 + s["docker-storage"].describe(60)
                 + "  |  WSL disk "
                 + s["virtual-disk"].describe(60)
-            ), "d Docker storage  m WSL disk  x Cancel  Enter Inspect  r Refresh"
+            )
         if active == ui.DIAGNOSTICS:
             category = self.finding_category or "All categories"
             diagnosis = s["diagnostics"]
@@ -457,16 +453,9 @@ class Workspace:
                 status = f"Collecting · {elapsed}s · x to cancel"
             if diagnosis.value and diagnosis.state not in ("current", "partial"):
                 status += f" · Showing previous {diagnosis.value[0]} findings"
-            return (
-                f"{mode}  |  {status}  |  {category}  |  {'Warnings' if self.warning_filter else 'All severities'}",
-                (
-                    "r Quick  d Deep  x Cancel  f Severity  g Category  / Search  Enter Inspect"
-                ),
-            )
-        return (
-            f"Recorded endpoints · last 24h  |  {s['history'].describe(60)}",
-            "g Snapshots  / Search  s Sort  Enter Inspect  r Refresh",
-        )
+            severity = "Warnings" if self.warning_filter else "All severities"
+            return f"{mode}  |  {status}  |  {category}  |  {severity}"
+        return f"Recorded endpoints · last 24h  |  {s['history'].describe(60)}"
 
     def resource_empty(self):
         sources = {
